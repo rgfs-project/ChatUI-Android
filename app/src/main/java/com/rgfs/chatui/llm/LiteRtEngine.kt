@@ -1,5 +1,6 @@
 package com.rgfs.chatui.llm
 
+import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
@@ -70,10 +71,12 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
             return@withContext
         }
         var modelLimit = 0
+        var hasVision = false
         val supportsThinking = try {
             ModelInfo.from(model.path).use { info ->
                 val llm = info as? ModelInfo.Llm
                 modelLimit = llm?.let { runCatching { it.maxContextTokens() }.getOrNull() } ?: 0
+                hasVision = runCatching { info.inputModalities().vision }.getOrDefault(false)
                 llm?.supportsThinking() == true
             }
         } catch (e: CancellationException) {
@@ -84,20 +87,26 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
         }
         this@LiteRtEngine.contextTokens = if (modelLimit > 0) minOf(contextTokens, modelLimit) else contextTokens
         var lastError: Throwable? = null
-        for (backend in if (preferGpu) listOf(Backend.Gpu, Backend.Cpu) else listOf(Backend.Cpu)) {
+        // With vision first when the model has it; if its encoder won't load, text alone is still useful.
+        val attempts = (if (preferGpu) listOf(Backend.Gpu, Backend.Cpu) else listOf(Backend.Cpu))
+            .flatMap { backend -> if (hasVision) listOf(backend to true, backend to false) else listOf(backend to false) }
+        for ((backend, vision) in attempts) {
             try {
+                val chosen = if (backend == Backend.Gpu) LiteRtBackend.GPU() else LiteRtBackend.CPU()
                 val candidate = Engine(
                     EngineConfig(
                         modelPath = model.path,
-                        backend = if (backend == Backend.Gpu) LiteRtBackend.GPU() else LiteRtBackend.CPU(),
+                        backend = chosen,
+                        visionBackend = if (vision) (if (backend == Backend.Gpu) LiteRtBackend.GPU() else LiteRtBackend.CPU()) else null,
                         maxNumTokens = this@LiteRtEngine.contextTokens,
+                        maxNumImages = if (vision) MAX_IMAGES else null,
                         // Compiled GPU programs are cached here, which makes the next load faster.
                         cacheDir = cacheDir.path,
                     ),
                 )
                 candidate.initialize()
                 engine = candidate
-                _state.value = EngineState.Ready(model, backend, supportsThinking, this@LiteRtEngine.contextTokens)
+                _state.value = EngineState.Ready(model, backend, supportsThinking, this@LiteRtEngine.contextTokens, supportsImages = vision)
                 return@withContext
             } catch (e: CancellationException) {
                 throw e
@@ -133,8 +142,14 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
         var thought = false
         var finished = false
         try {
+            val images = if (ready.supportsImages) options.images.take(MAX_IMAGES) else emptyList()
+            val input = if (images.isEmpty()) {
+                Contents.of(sent)
+            } else {
+                Contents.of(images.map { Content.ImageBytes(it) } + Content.Text(sent))
+            }
             open.sendMessageAsync(
-                sent,
+                input,
                 repetitionPenaltyConfig = options.sampling?.presencePenalty?.let { RepetitionPenaltyConfig(presencePenalty = it) },
                 thinkingConfig = if (ready.supportsThinking) ThinkingConfig(enableThinking = options.thinking) else null,
             ).collect { message ->
@@ -264,6 +279,9 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
 
     companion object {
         private const val MIN_BUDGET_TOKENS = 256
+
+        /** Images per message; more would crowd out the rest of a small context window. */
+        const val MAX_IMAGES = 4
 
         /** LiteRT-LM streams reasoning in this channel, separate from the answer. */
         private const val THOUGHT_CHANNEL = "thought"

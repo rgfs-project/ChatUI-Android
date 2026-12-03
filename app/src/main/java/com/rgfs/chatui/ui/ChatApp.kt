@@ -1,6 +1,7 @@
 package com.rgfs.chatui.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -42,6 +43,8 @@ import com.rgfs.chatui.ui.chatlist.ChatListActions
 import com.rgfs.chatui.ui.chatlist.ChatListDialog
 import com.rgfs.chatui.ui.chatlist.ChatListDialogActions
 import com.rgfs.chatui.ui.chatlist.ChatListDialogHost
+import com.rgfs.chatui.ui.files.FilesScreen
+import com.rgfs.chatui.ui.files.FilesViewModel
 import com.rgfs.chatui.ui.settings.MemoryScreen
 import com.rgfs.chatui.ui.settings.SettingsScreen
 import com.rgfs.chatui.ui.settings.SettingsViewModel
@@ -50,6 +53,7 @@ import kotlinx.coroutines.launch
 private const val ROUTE_CHAT = "chat"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_MEMORY = "memory"
+private const val ROUTE_FILES = "files"
 private const val ROUTE_ARTICLE = "article/{zimId}?path={path}&title={title}"
 
 private fun articleRoute(zimId: Long, path: String, title: String) =
@@ -58,7 +62,11 @@ private fun articleRoute(zimId: Long, path: String, title: String) =
 val AppViewModelFactory = viewModelFactory {
     initializer {
         val app = this[APPLICATION_KEY] as ChatApplication
-        ChatViewModel(app.chatRepository, app.llmEngine, app.modelStore, app.settingsRepository, app.ledger, app.compactor, app.offlineLibrary, app.memory)
+        ChatViewModel(app.chatRepository, app.llmEngine, app.modelStore, app.settingsRepository, app.ledger, app.compactor, app.offlineLibrary, app.memory, app.attachments)
+    }
+    initializer {
+        val app = this[APPLICATION_KEY] as ChatApplication
+        FilesViewModel(app.attachments)
     }
     initializer {
         val app = this[APPLICATION_KEY] as ChatApplication
@@ -87,6 +95,17 @@ fun ChatApp() {
                 onAllChatsDeleted = { chatViewModel.newChat() },
                 onOpenArticle = openArticle,
                 onOpenMemory = { nav.navigate(ROUTE_MEMORY) },
+                onOpenFiles = { nav.navigate(ROUTE_FILES) },
+            )
+        }
+        composable(ROUTE_FILES) {
+            FilesScreen(
+                viewModel = viewModel(factory = AppViewModelFactory),
+                onBack = { nav.popBackStack() },
+                onOpenChat = { id ->
+                    chatViewModel.openChat(id)
+                    nav.popBackStack(ROUTE_CHAT, inclusive = false)
+                },
             )
         }
         composable(ROUTE_MEMORY) {
@@ -135,6 +154,17 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit, onOp
     }
     val pickLibrary = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.addLibrary(it) }
+    }
+    // The system photo picker: no storage permission needed.
+    val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { uris ->
+        if (uris.isNotEmpty()) viewModel.attach(uris)
+    }
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) viewModel.attach(uris)
+    }
+    // The camera app takes the photo; the app never asks for the camera permission.
+    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        bitmap?.let(viewModel::attachPhoto)
     }
 
     val listActions = remember(viewModel, expanded) {
@@ -190,6 +220,17 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit, onOp
                 onOpenSource = onOpenSource,
                 onRemember = viewModel::rememberSuggestion,
                 onDismissSuggestion = viewModel::dismissSuggestion,
+                onCamera = {
+                    try {
+                        takePhoto.launch(null)
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        viewModel.showError("There's no camera app on this phone.")
+                    }
+                },
+                onPhotos = { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onFiles = { pickFiles.launch(arrayOf("text/*", "image/*", "application/json", "application/xml", "application/octet-stream")) },
+                onRemovePending = viewModel::removePending,
+                onShowError = viewModel::showError,
             )
         }
     }
@@ -209,3 +250,6 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit, onOp
 
     ChatListDialogHost(dialog = dialog, folders = state.folders, onShow = { dialog = it }, actions = dialogActions)
 }
+
+/** Photos per message, as many as the model takes. */
+private const val MAX_PHOTOS = 4

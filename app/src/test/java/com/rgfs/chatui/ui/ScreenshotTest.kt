@@ -26,6 +26,13 @@ import com.rgfs.chatui.llm.LocalModel
 import com.rgfs.chatui.llm.EngineState
 import com.rgfs.chatui.llm.Backend
 import com.rgfs.chatui.ui.chat.ChatScreen
+import androidx.compose.ui.unit.dp
+import com.rgfs.chatui.data.AttachmentEntity
+import com.rgfs.chatui.data.AttachmentInChat
+import com.rgfs.chatui.ui.chat.AttachSheetContent
+import com.rgfs.chatui.ui.chat.ListeningPanel
+import com.rgfs.chatui.ui.files.FilesContent
+import androidx.compose.foundation.layout.padding
 import com.rgfs.chatui.ui.chat.ContextSheetContent
 import com.rgfs.chatui.data.EpisodeEntity
 import com.rgfs.chatui.data.Source
@@ -286,6 +293,90 @@ class ScreenshotTest {
         val reply = Message(2, Role.Assistant, "Here is the list:\n\n```markdown\n$doc\n```\n\nTell me if you want it shorter.", model = "Gemma 4 E2B", createdAt = 1_793_000_010_000)
         chat(false, ChatUiState(engine = ready, currentChatId = 1, messages = listOf(Message(1, Role.User, "Make me a packing list.", createdAt = 1_793_000_000_000), reply)))
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/document_card.png")
+    }
+
+    /** A photo-like test image: a sky-to-sand gradient with a dark "lens" circle. */
+    private fun photo(name: String): AttachmentEntity {
+        val file = java.io.File(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, name)
+        val bitmap = android.graphics.Bitmap.createBitmap(400, 300, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint().apply {
+            shader = android.graphics.LinearGradient(0f, 0f, 0f, 300f, 0xFF7FB3E6.toInt(), 0xFFE8C99A.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        }
+        canvas.drawRect(0f, 0f, 400f, 300f, paint)
+        canvas.drawCircle(200f, 160f, 80f, android.graphics.Paint().apply { color = 0xFF2B2B2B.toInt(); isAntiAlias = true })
+        canvas.drawCircle(200f, 160f, 45f, android.graphics.Paint().apply { color = 0xFF5A6E8C.toInt(); isAntiAlias = true })
+        file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        return AttachmentEntity(id = name.hashCode().toLong(), kind = AttachmentEntity.KIND_IMAGE, name = name, mime = "image/jpeg", path = file.path, sizeBytes = file.length(), createdAt = 0)
+    }
+
+    private fun textFile(name: String, size: Long, created: Boolean = false) =
+        AttachmentEntity(id = name.hashCode().toLong(), kind = AttachmentEntity.KIND_TEXT, name = name, mime = "text/plain", path = "/none", sizeBytes = size, text = "", createdByReply = created, createdAt = 0)
+
+    private val vision = ready.copy(model = LocalModel("/models/gemma-4-E4B-it.litertlm", "Gemma 4 E4B", 3_650_000_000), supportsImages = true)
+
+    // Two files waiting in the composer, then a sent message with a photo and a file.
+    @Test fun attachments() {
+        val question = Message(1, Role.User, "What lens is this, and does it match the list?", createdAt = 1_793_000_000_000, attachments = listOf(photo("lens.jpg"), textFile("lens-list.md", 2_400)))
+        val reply = Message(
+            2, Role.Assistant, "It looks like a **Canon FD 300mm f/2.8 L**: the white barrel and the large front element are typical. It is the third item on your list.",
+            model = "Gemma 4 E4B", createdAt = 1_793_000_010_000, attachments = listOf(textFile("lens-notes.md", 830, created = true)),
+            activity = listOf("Created “lens-notes.md”"),
+        )
+        chat(false, ChatUiState(engine = vision, currentChatId = 1, messages = listOf(question, reply), pending = listOf(photo("box.jpg"), textFile("receipt.txt", 12_000))))
+        compose.waitForIdle()
+        Thread.sleep(300)
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/attachments.png")
+    }
+
+    @Test fun attachSheet() {
+        compose.setContent {
+            ChatUITheme(themeMode = ThemeMode.Light, dynamicColor = false) {
+                androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow) {
+                    androidx.compose.foundation.layout.Column {
+                        AttachSheetContent(true, library = true, thinking = false, {}, {}, {}, {}, {}, {}, {})
+                        androidx.compose.material3.HorizontalDivider()
+                        AttachSheetContent(false, library = null, thinking = null, {}, {}, {}, {}, {}, {}, {})
+                    }
+                }
+            }
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/attach_sheet.png")
+    }
+
+    @Test fun listening() {
+        compose.setContent {
+            ChatUITheme(themeMode = ThemeMode.Dark, dynamicColor = false) {
+                androidx.compose.material3.Surface {
+                    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(12.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                        for ((level, words) in listOf(0f to "", 0.4f to "What's the weather like in", 0.9f to "What's the weather like in Lisbon tomorrow")) {
+                            androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh, shape = androidx.compose.material3.MaterialTheme.shapes.extraLarge) {
+                                ListeningPanel(level, words, {}, {})
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(700)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/listening.png")
+    }
+
+    @Test fun files() {
+        val files = listOf(
+            AttachmentInChat(textFile("packing-list.md", 1_800, created = true), 4, "Packing list for a weekend hike"),
+            AttachmentInChat(textFile("lens-notes.md", 830, created = true), 1, "Canon ED lenses"),
+            AttachmentInChat(photo("lens.jpg"), 1, "Canon ED lenses"),
+            AttachmentInChat(textFile("receipt.txt", 12_000), 6, "Convert 350°F to Celsius"),
+        )
+        compose.setContent {
+            ChatUITheme(themeMode = ThemeMode.Light, dynamicColor = false) { FilesContent(files, {}, {}, {}) }
+        }
+        compose.waitForIdle()
+        Thread.sleep(300)
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/files.png")
     }
 
     private object NoActions : ChatListActions {

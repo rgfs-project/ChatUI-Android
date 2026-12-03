@@ -93,6 +93,8 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.FilledTonalIconButton
 import com.rgfs.chatui.R
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import com.rgfs.chatui.data.AttachmentEntity
 import com.rgfs.chatui.ui.markdown.MarkdownText
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.core.animateFloatAsState
@@ -138,6 +140,11 @@ fun ChatScreen(
     onOpenSource: (Source) -> Unit = {},
     onRemember: () -> Unit = {},
     onDismissSuggestion: () -> Unit = {},
+    onCamera: () -> Unit = {},
+    onPhotos: () -> Unit = {},
+    onFiles: () -> Unit = {},
+    onRemovePending: (Long) -> Unit = {},
+    onShowError: (String) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     var showContext by remember { mutableStateOf(false) }
@@ -297,6 +304,14 @@ fun ChatScreen(
                     onAddLibrary = onAddLibrary,
                     onSend = onSend,
                     onStop = onStop,
+                    supportsImages = state.supportsImages,
+                    pending = state.pending,
+                    attaching = state.attaching,
+                    onRemovePending = onRemovePending,
+                    onCamera = onCamera,
+                    onPhotos = onPhotos,
+                    onFiles = onFiles,
+                    onShowError = onShowError,
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).widthIn(max = MaxContentWidth),
                 )
             }
@@ -519,17 +534,24 @@ private fun TemporaryNotice() {
 
 @Composable
 private fun UserMessage(message: Message) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = MaterialTheme.shapes.extraLarge,
-            modifier = Modifier.widthIn(max = 320.dp).padding(start = 48.dp),
-        ) {
-            Text(
-                message.text,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            )
+    Column(Modifier.fillMaxWidth()) {
+        if (message.attachments.isNotEmpty()) {
+            MessageAttachments(message.attachments, alignEnd = true, modifier = Modifier.padding(start = 48.dp, bottom = if (message.text.isEmpty()) 0.dp else 8.dp))
+        }
+        if (message.text.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.extraLarge,
+                    modifier = Modifier.widthIn(max = 320.dp).padding(start = 48.dp),
+                ) {
+                    Text(
+                        message.text,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -562,6 +584,9 @@ private fun AssistantMessage(message: Message, canRegenerate: Boolean, onRegener
                             modifier = Modifier.fillMaxWidth(),
                             onCitation = { n -> message.sources.getOrNull(n - 1)?.let(onOpenSource) },
                         )
+                    }
+                    if (message.attachments.isNotEmpty()) {
+                        MessageAttachments(message.attachments, alignEnd = false, modifier = Modifier.padding(top = 12.dp))
                     }
                     if (message.sources.isNotEmpty() && message.text.isNotEmpty()) {
                         SourceChips(message.sources, onOpenSource)
@@ -707,12 +732,27 @@ private fun InputBar(
     onAddLibrary: () -> Unit,
     onSend: (String) -> Unit,
     onStop: () -> Unit,
+    supportsImages: Boolean = false,
+    pending: List<AttachmentEntity> = emptyList(),
+    attaching: Boolean = false,
+    onRemovePending: (Long) -> Unit = {},
+    onCamera: () -> Unit = {},
+    onPhotos: () -> Unit = {},
+    onFiles: () -> Unit = {},
+    onShowError: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val text = rememberTextFieldState()
     val haptics = LocalHapticFeedback.current
-    val hasText = text.text.isNotBlank()
+    val hasText = text.text.isNotBlank() || pending.isNotEmpty()
+    val (voice, startVoice) = rememberVoiceInput(
+        onResult = { heard ->
+            val before = text.text.toString()
+            text.setTextAndPlaceCursorAtEnd(if (before.isBlank()) heard else before.trimEnd() + " " + heard)
+        },
+        onError = onShowError,
+    )
     val attachLabel = stringResource(R.string.attach)
 
     // Attach sits in its own circle beside the pill, so the pill holds only what you type and the send button.
@@ -720,7 +760,6 @@ private fun InputBar(
         // A medium (56dp) tonal icon button, as tall as the empty input pill.
         Box {
         FilledTonalIconButton(
-            // Tools now; camera, photos and files join it in step 7.
             onClick = { menuOpen = true },
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -730,19 +769,20 @@ private fun InputBar(
         ) {
             Icon(painterResource(R.drawable.ic_add), attachLabel)
         }
-        ActionMenu(
-            expanded = menuOpen,
-            onDismiss = { menuOpen = false },
-            groups = listOf(
-                listOf(
-                    if (library != null) {
-                        MenuAction(stringResource(R.string.search_offline_library), R.drawable.ic_menu_book, checked = library) { onSetLibrary(!library) }
-                    } else {
-                        MenuAction(stringResource(R.string.add_offline_library), R.drawable.ic_menu_book, onClick = onAddLibrary)
-                    },
-                ),
-            ),
-        )
+        if (menuOpen) {
+            AttachSheet(
+                supportsImages = supportsImages,
+                library = library,
+                thinking = thinking,
+                onCamera = onCamera,
+                onPhotos = onPhotos,
+                onFiles = onFiles,
+                onSetLibrary = onSetLibrary,
+                onAddLibrary = onAddLibrary,
+                onSetThinking = onSetThinking,
+                onDismiss = { menuOpen = false },
+            )
+        }
         }
         Spacer(Modifier.size(8.dp))
         Surface(
@@ -788,7 +828,7 @@ private fun InputBar(
                     label = "trailing",
                 ) { action ->
                     when (action) {
-                        TrailingAction.Mic -> FilledTonalIconButton(onClick = { /* Voice input arrives in step 7. */ }) {
+                        TrailingAction.Mic -> FilledTonalIconButton(onClick = startVoice) {
                             Icon(painterResource(R.drawable.ic_mic), stringResource(R.string.voice_input))
                         }
                         TrailingAction.Send -> FilledIconButton(
@@ -797,8 +837,8 @@ private fun InputBar(
                                 onSend(text.text.toString())
                                 text.clearText()
                             },
-                            // Off without a model, or while another chat's reply is being written.
-                            enabled = canSend,
+                            // Off without a model, while another chat's reply is being written, or while a file is copied in.
+                            enabled = canSend && !attaching,
                         ) {
                             Icon(painterResource(R.drawable.ic_send), stringResource(R.string.send))
                         }
@@ -810,6 +850,10 @@ private fun InputBar(
             }
         }
         Column {
+        if (pending.isNotEmpty() || attaching) PendingAttachments(pending, attaching, onRemovePending)
+        if (voice.listening) {
+            ListeningPanel(voice.level, voice.partial, onCancel = { voice.cancel() }, onDone = { voice.stop() })
+        } else {
         Row(
             Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp),
             verticalAlignment = Alignment.Bottom,
@@ -837,6 +881,7 @@ private fun InputBar(
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) { chips() }
                 trailing()
             }
+        }
         }
         }
     }

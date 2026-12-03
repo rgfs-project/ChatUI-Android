@@ -23,6 +23,8 @@ class AppToolbox(
     /** The chat being answered, left out of chat search. */
     private val currentChatId: Long?,
     private val onSource: (Source) -> Unit,
+    /** Saves a file the reply writes and returns the name it was saved under; null: no file tool. */
+    private val createFile: (suspend (name: String, content: String) -> String)? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : Toolbox {
     override val specs: List<ToolSpec> = buildList {
@@ -51,6 +53,15 @@ class AppToolbox(
                 ),
             )
         }
+        if (createFile != null) {
+            add(
+                ToolSpec(
+                    CREATE_FILE,
+                    "Save a text file for the user, such as notes, a list, a letter or code. The user sees it as a file they can open and share. Use it when they ask for a file or document.",
+                    """{"type":"object","properties":{"name":{"type":"string","description":"File name with an extension, for example packing-list.md"},"content":{"type":"string","description":"The whole text of the file."}},"required":["name","content"]}""",
+                ),
+            )
+        }
         add(ToolSpec(GET_TIME, "Get the current date, time and time zone on this phone.", """{"type":"object","properties":{}}"""))
         add(
             ToolSpec(
@@ -72,6 +83,7 @@ class AppToolbox(
             SEARCH_CHATS -> searchChats(args.optString("query"))
             GET_TIME -> time()
             CALCULATE -> calculate(args.optString("expression"))
+            CREATE_FILE -> createFile(args.optString("name"), args.optString("content"))
             else -> error("""{"error":"There is no tool called $name."}""", ToolActivity(name, name))
         }
     }
@@ -132,12 +144,24 @@ class AppToolbox(
         }
     }
 
+    private suspend fun createFile(name: String, content: String): Pair<String, ToolActivity> {
+        val save = createFile ?: return error("Files can't be created here.", ToolActivity(CREATE_FILE, "Couldn't create a file"))
+        if (content.isBlank()) return error("The file has no content.", ToolActivity(CREATE_FILE, "Couldn't create “$name”"))
+        return try {
+            val saved = save(name.ifBlank { "file.txt" }, content)
+            JSONObject().put("saved", saved).put("characters", content.length).toString() to ToolActivity(CREATE_FILE, "Created “$saved”")
+        } catch (e: Exception) {
+            error("Couldn't save the file: ${e.message}", ToolActivity(CREATE_FILE, "Couldn't create “$name”"))
+        }
+    }
+
     private fun error(message: String, activity: ToolActivity) = JSONObject().put("error", message).toString() to activity
 
     companion object {
         const val KIWIX_SEARCH = "kiwix_search"
         const val KIWIX_READ = "kiwix_read"
         const val SEARCH_CHATS = "search_chats"
+        const val CREATE_FILE = "create_file"
         const val GET_TIME = "get_time"
         const val CALCULATE = "calculate"
         private const val SEARCH_RESULTS = 5

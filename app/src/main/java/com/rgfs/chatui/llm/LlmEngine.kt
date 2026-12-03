@@ -53,6 +53,8 @@ sealed interface EngineState {
         val supportsThinking: Boolean,
         /** The context window it was loaded with, in tokens. */
         val contextTokens: Int,
+        /** The model can see images (its vision encoder loaded). */
+        val supportsImages: Boolean = false,
     ) : EngineState
     data class Failed(val model: LocalModel, val reason: String) : EngineState
 }
@@ -106,6 +108,8 @@ data class ReplyOptions(
      * the next reply's [history] holds the plain prompt.
      */
     val promptContext: String? = null,
+    /** Images sent with this prompt (JPEG bytes); ignored by models that can't see. */
+    val images: List<ByteArray> = emptyList(),
     /** Tools the model may call while it answers, or null for none. */
     val tools: Toolbox? = null,
 )

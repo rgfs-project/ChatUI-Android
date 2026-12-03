@@ -24,6 +24,10 @@ import com.rgfs.chatui.ledger.Compactor
 import com.rgfs.chatui.ledger.Ledger
 import com.rgfs.chatui.kiwix.FakeLibrary
 import com.rgfs.chatui.memory.Memory
+import com.rgfs.chatui.attachments.AttachmentStore
+import com.rgfs.chatui.attachments.Attachments
+import android.net.Uri
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +70,10 @@ private class FakeEngine : LlmEngine {
             val (_, activity) = options.tools!!.run("get_time", "{}")
             emit(ReplyEvent.ToolUsed(activity))
         }
+        if ("write a file" in prompt) {
+            val (_, activity) = options.tools!!.run("create_file", """{"name":"list.md","content":"# List\n- tent"}""")
+            emit(ReplyEvent.ToolUsed(activity))
+        }
         emit(ReplyEvent.Thought("Let me think."))
         emit(ReplyEvent.Text("Hello"))
         gate?.await()
@@ -106,6 +114,7 @@ class ChatViewModelTest {
         vm = ChatViewModel(
             repo, engine, ModelStore(context), SettingsRepository(context),
             Ledger(db.ledgerDao()), Compactor(db.ledgerDao(), engine), library, Memory(db.memoryDao()),
+            Attachments(AttachmentStore(context), db.attachmentDao()),
         )
         // Keep the state flow running, as the screen does.
         collector = scope.launch { vm.state.collect {} }
@@ -305,8 +314,61 @@ class ChatViewModelTest {
         val saved = savedMessages(chatId, 2)
         val names = engine.calls.single().third.tools!!.specs.map { it.name }
         // The library is off in this test, so only the other tools are offered.
-        assertEquals(listOf("search_chats", "get_time", "calculate"), names)
+        assertEquals(listOf("search_chats", "create_file", "get_time", "calculate"), names)
         assertEquals("Checked the time", saved[1].activity)
         assertEquals(listOf("Checked the time"), waitFor { it.messages.size == 2 && !it.isGenerating }.messages[1].activity)
+    }
+
+    @Test
+    fun textFile_isQuotedForTheModel_andSavedWithTheMessage() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = File(context.cacheDir, "notes.txt").apply { writeText("Buy milk.\nCall Ana.") }
+        waitFor { it.canSend }
+        vm.attach(listOf(Uri.fromFile(file)))
+        val pending = waitFor { it.pending.isNotEmpty() && !it.attaching }.pending.single()
+        assertEquals("notes.txt", pending.name)
+
+        vm.send("What's on my list?")
+        val chatId = waitFor { it.currentChatId != null }.currentChatId!!
+        savedMessages(chatId, 2)
+        val prompt = engine.calls.single().second
+        assertTrue(prompt.startsWith("File “notes.txt”:\n```txt\nBuy milk.\nCall Ana.\n```"))
+        assertTrue(prompt.endsWith("What's on my list?"))
+        val shown = waitFor { it.messages.size == 2 && it.messages[0].attachments.isNotEmpty() && !it.isGenerating }
+        assertEquals("notes.txt", shown.messages[0].attachments.single().name)
+        assertTrue(shown.pending.isEmpty())
+
+        // The next reply's history quotes the file again, so the model still has it.
+        vm.send("And the second item?")
+        savedMessages(chatId, 4)
+        assertTrue(engine.calls.last().first.first().text.contains("Call Ana."))
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun image_isRefused_byAModelThatCantSeeImages() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = File(context.cacheDir, "photo.jpg").apply {
+            outputStream().use { android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }
+        }
+        waitFor { it.canSend }
+        vm.attach(listOf(Uri.fromFile(file)))
+        val state = waitFor { it.error != null }
+        assertTrue(state.error, state.error!!.contains("can't see images"))
+        assertTrue(state.pending.isEmpty())
+    }
+
+    @Test
+    fun createFileTool_savesTheFileWithTheReply() {
+        waitFor { it.canSend }
+        vm.send("Please write a file with my packing list.")
+        val chatId = waitFor { it.currentChatId != null }.currentChatId!!
+        savedMessages(chatId, 2)
+        val reply = waitFor { it.messages.size == 2 && it.messages[1].attachments.isNotEmpty() && !it.isGenerating }.messages[1]
+        val created = reply.attachments.single()
+        assertEquals("list.md", created.name)
+        assertTrue(created.createdByReply)
+        assertEquals("# List\n- tent", File(created.path).readText())
+        assertEquals(listOf("Created “list.md”"), reply.activity)
     }
 }

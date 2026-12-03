@@ -167,4 +167,24 @@
     <string name="document">Document</string>
     <string name="open">Open</string>
     <string name="close">Close</string>
+    <!-- Attachments -->
+    <string name="camera">Camera</string>
+    <string name="photos">Photos</string>
+    <string name="files">Files</string>
+    <string name="no_image_support">This model can\'t see images. Load Gemma 4 or Gemma 3n to send photos.</string>
+    <string name="think_longer">Think longer</string>
+    <string name="remove_attachment">Remove %1$s</string>
+    <!-- Voice input -->
+    <string name="listening">Listening…</string>
+    <string name="voice_unavailable">Voice input isn\'t available on this phone. Install a speech service such as Speech Recognition &amp; Synthesis from Google.</string>
+    <string name="voice_permission">Voice input needs the microphone. You can allow it in the app\'s settings.</string>
+    <string name="voice_offline">Voice input needs an offline speech model on this phone. Download one in the phone\'s speech settings, or connect to the internet.</string>
+    <string name="voice_failed">Voice input stopped. Try again.</string>
+    <string name="files_empty">Files you attach in saved chats, and files replies create, show up here.</string>
+    <string name="files_created">Created by replies</string>
+    <string name="files_attached">Attached</string>
+    <string name="delete_file_title">Delete “%1$s”?</string>
+    <string name="delete_file_body">The file is removed from its chat too.</string>
+    <string name="go_to_chat">Go to chat</string>
+    <string name="files_summary">Attached files and files replies created</string>
 </resources>

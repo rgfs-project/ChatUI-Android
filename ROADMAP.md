@@ -2,7 +2,7 @@
 
 A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a commit that compiles. Items are ticked only once they are built and the app compiles. Items that also need testing on a real phone are marked 📱.
 
-**Status:** Steps 4, 5 and 6 done; attachments and voice (step 7) next. Step 3's in-place edit and the on-phone checks remain.
+**Status:** Steps 4 to 7 done; llama.cpp and the benchmark (step 8) next. Step 3's in-place edit and the on-phone checks remain.
 
 ## Planning
 - [x] Plan written ([PLAN.md](PLAN.md))
@@ -43,7 +43,7 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [x] Material 3 pass (I/O 2026 guidance): contained `SearchBar`, Expressive vertical menus for chat, folder, reply and model menus (replacing bottom sheets and plain dropdowns), default list selection colors, 24dp icons in 48dp buttons, Google Sans Flex across the baseline and emphasized type scales
 - [x] M3 review fixes: one New chat per layout (app bar on phones, sidebar on tablets), tonal composer with no drop shadows, M3 shape tokens and medium icon button, chat ⋮ on hover and keyboard focus, section expanded/collapsed announced, rows grow with font size (200% render), composer never covers messages (IME and multi-line)
 - [x] Unit tests (Robolectric): saving, search, delete cascade, folder delete, titles, time groups
-- [ ] Moved to step 7: attachments table (it comes with image input)
+- [x] Attachments table (built in step 7, with image input)
 - [ ] Moved to Later: accent color picker for phones without dynamic color (they get the default palette for now)
 - [ ] 📱 Check on a real phone: list gestures, dialogs, search, settings, tablet/foldable layout
 
@@ -93,7 +93,7 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [x] Offline article reader: a WebView served entirely from the ZIM file (pages, images, styles, links between articles); nothing else loads
 - [x] Library toggle: "Search offline library" in the + menu, shown as a Library chip in the composer while on (two chips move to a row under the text); "Add an offline library" in the same menu before there is one
 - [x] Other tools: search earlier chats (leaves out the current one), time, calculator (exact arithmetic with its own parser; nothing else is evaluated)
-- [ ] Create-file tool (moved to step 7, with the Library screen for files replies create)
+- [x] Create-file tool (built in step 7, with the Files screen)
 - [x] Tool calls shown in the reply as activity rows ("Searched the library for “aqueducts”", "Read “Aqua Appia”"), saved with it (database version 5); articles it reads become source chips
 - [x] "Let the model use tools" setting (Gemma and Qwen models)
 - [x] Memory: a "Remember …" chip under a message that says something about the user (name, preferences, "always answer in…"; never questions), saved only when tapped; Memory screen in Settings (switch, edit, forget, add, Forget everything); memories go first in the model's context, newest first, within 5% of the window; temporary chats never use them (database version 6)
@@ -110,16 +110,18 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [x] Read aloud without the markup (no asterisks or citation numbers read out)
 - [x] Tests: blocks, emphasis, code, links, citations, lists, quotes, tables, speech text, odd input; highlighting per language
 
-## Step 7: Attachments and voice
-- [ ] Attachments table in Room (moved from step 2)
-- [ ] Attach sheet from the + button: Camera, Photos, Files tiles on top; below, Search offline library (Kiwix) and Think longer toggles
-- [ ] Attached files shown as chips under the message (type badge and name)
-- [ ] Photo picker; images resized with `ImageDecoder`
-- [ ] Images understood by Gemma 4 on the device
-- [ ] Text files attached into the prompt
-- [ ] Library screen: attachments and files created by replies
-- [ ] Voice input with Android's on-device `SpeechRecognizer`
-- [ ] Listening animation: rippling gradient that follows the voice level
+## Step 7: Attachments and voice ✅
+- [x] Attachments table in Room (database version 7); files kept in the app's own storage, those of temporary chats in the cache; files of deleted chats removed at the next start
+- [x] Attach sheet from the + button: Camera, Photos, Files tiles on top (Camera and Photos off, with a note, for models that can't see images); below, Search offline library and Think longer switches
+- [x] Attached files in the composer before sending (thumbnails and type badges, each removable) and on the message after (tap opens: images full screen, text files in the document viewer)
+- [x] System photo picker (no storage permission) and the camera app (no camera permission); images shrunk to 1,024 px JPEGs
+- [x] Images sent to Gemma on the device (`Content.ImageBytes`); the vision encoder loads when the model has one (from the model file's metadata), and the model loads without it if the encoder fails
+- [x] Text files attached into the prompt (code, Markdown, CSV, JSON, logs…; binary files refused with a clear message); each quoted with its name, at most 40% of the window shared between them, cut with a note when longer; kept in later turns' history
+- [x] Files screen (Settings → Files): files replies created and files attached, with Share, Go to chat and Delete
+- [x] `create_file` tool: replies can write a text file, shown as a file card under the reply ("Created “packing-list.md”")
+- [x] Voice input with Android's `SpeechRecognizer`, on the device where the phone has an offline model (Android 12+), otherwise preferring offline; words appear as they are heard; asks for the microphone the first time
+- [x] Listening animation: soft gradient bands that drift across the composer and glow brighter and wider with the voice level
+- [x] Tests: prompt with files (quoting, long files cut, fences inside files, images named), file helpers, text import, binary refused, image shrunk, orphaned files pruned, create-file tool; view model (a text file reaches the model and stays in history, an image refused by a text-only model, a created file saved with the reply)
 - [ ] 📱 Check voice input and image understanding on the test phone
 
 ## Step 8: llama.cpp, benchmark and evaluation

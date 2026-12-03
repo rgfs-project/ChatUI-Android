@@ -1,6 +1,12 @@
 package com.rgfs.chatui
 
 import android.app.Application
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import com.rgfs.chatui.attachments.AttachmentStore
+import com.rgfs.chatui.attachments.Attachments
 import com.rgfs.chatui.data.AppDatabase
 import com.rgfs.chatui.data.ChatRepository
 import com.rgfs.chatui.data.SettingsRepository
@@ -28,4 +34,11 @@ class ChatApplication : Application() {
     /** Offline libraries (Kiwix ZIM files). */
     val offlineLibrary: OfflineLibrary by lazy { KiwixLibrary(this, database.zimDao()) }
     val memory by lazy { Memory(database.memoryDao()) }
+    val attachments by lazy { Attachments(AttachmentStore(this), database.attachmentDao()) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Files of deleted chats and of last session's temporary chats.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { runCatching { attachments.cleanUp() } }
+    }
 }

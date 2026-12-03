@@ -183,3 +183,49 @@ data class MemoryEntity(
     val text: String,
     val createdAt: Long,
 )
+
+/**
+ * A file that belongs to a message: an image or text file the user attached, or a file a reply
+ * created with the create-file tool. The file itself lives in the app's own storage at [path].
+ */
+@Entity(
+    tableName = "attachments",
+    foreignKeys = [
+        ForeignKey(
+            entity = MessageEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["messageId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("messageId")],
+)
+data class AttachmentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val messageId: Long = 0,
+    /** [KIND_IMAGE] or [KIND_TEXT]. */
+    val kind: String,
+    val name: String,
+    val mime: String,
+    val path: String,
+    val sizeBytes: Long,
+    /** A text file's contents (up to a limit), as the model reads them. */
+    val text: String? = null,
+    /** Written by a reply rather than attached by the user. */
+    val createdByReply: Boolean = false,
+    val createdAt: Long,
+) {
+    val isImage: Boolean get() = kind == KIND_IMAGE
+
+    companion object {
+        const val KIND_IMAGE = "image"
+        const val KIND_TEXT = "text"
+    }
+}
+
+/** An attachment with the chat it is in, for the Files screen. */
+data class AttachmentInChat(
+    @androidx.room.Embedded val attachment: AttachmentEntity,
+    val chatId: Long,
+    val chatTitle: String,
+)

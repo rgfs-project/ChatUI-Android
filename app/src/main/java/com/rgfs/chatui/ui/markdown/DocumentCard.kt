@@ -89,7 +89,7 @@ fun DocumentCard(text: String, language: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DocumentViewer(title: String?, text: String, markdown: Boolean, onClose: () -> Unit) {
+internal fun DocumentViewer(title: String?, text: String, markdown: Boolean, onClose: () -> Unit) {
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

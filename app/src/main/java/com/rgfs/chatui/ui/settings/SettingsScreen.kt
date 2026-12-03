@@ -135,6 +135,7 @@ fun SettingsScreen(
     onAllChatsDeleted: () -> Unit,
     onOpenArticle: (Long, String, String) -> Unit = { _, _, _ -> },
     onOpenMemory: () -> Unit = {},
+    onOpenFiles: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val libraries by viewModel.libraries.collectAsStateWithLifecycle()
@@ -325,7 +326,7 @@ fun SettingsScreen(
             item(key = "memory") {
                 SegmentedListItem(
                     onClick = onOpenMemory,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3),
                     colors = segmentColors(),
                     leadingContent = { Icon(painterResource(R.drawable.ic_bookmark_add), contentDescription = null) },
                     supportingContent = { Text(stringResource(R.string.memory_summary)) },
@@ -334,10 +335,22 @@ fun SettingsScreen(
                     Text(stringResource(R.string.memory))
                 }
             }
+            item(key = "files") {
+                SegmentedListItem(
+                    onClick = onOpenFiles,
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3),
+                    colors = segmentColors(),
+                    leadingContent = { Icon(painterResource(R.drawable.ic_folder_open), contentDescription = null) },
+                    supportingContent = { Text(stringResource(R.string.files_summary)) },
+                    trailingContent = { Icon(painterResource(R.drawable.ic_keyboard_arrow_right), contentDescription = null) },
+                ) {
+                    Text(stringResource(R.string.files))
+                }
+            }
             item(key = "deleteAll") {
                 SegmentedListItem(
                     onClick = { confirmDeleteAll = true },
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3),
                     colors = segmentColors(),
                     leadingContent = {
                         Icon(painterResource(R.drawable.ic_delete_forever), contentDescription = null, tint = MaterialTheme.colorScheme.error)

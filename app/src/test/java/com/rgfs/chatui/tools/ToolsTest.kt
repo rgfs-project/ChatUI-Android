@@ -88,4 +88,19 @@ class ToolsTest {
             db.close()
         }
     }
+
+    @Test
+    fun createFile_savesThroughTheCallback_andRefusesEmptyContent() = kotlinx.coroutines.runBlocking {
+        val saved = mutableListOf<Pair<String, String>>()
+        val toolbox = AppToolbox(null, null, null, onSource = {}, createFile = { name, content -> saved += name to content; "notes.md" })
+        assertTrue(toolbox.specs.any { it.name == "create_file" })
+        val (result, activity) = toolbox.run("create_file", """{"name":"notes.md","content":"Hello"}""")
+        assertEquals(listOf("notes.md" to "Hello"), saved)
+        assertEquals("notes.md", org.json.JSONObject(result).getString("saved"))
+        assertEquals("Created “notes.md”", activity.label)
+        val (empty, _) = toolbox.run("create_file", """{"name":"x.md","content":"  "}""")
+        assertTrue(org.json.JSONObject(empty).has("error"))
+        // Without a place to save, the tool isn't offered.
+        assertTrue(AppToolbox(null, null, null, onSource = {}).specs.none { it.name == "create_file" })
+    }
 }

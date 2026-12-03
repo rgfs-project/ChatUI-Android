@@ -1,6 +1,11 @@
 package com.rgfs.chatui.ui.chat
 
+import android.graphics.Bitmap
 import android.net.Uri
+import com.rgfs.chatui.attachments.AttachmentException
+import com.rgfs.chatui.attachments.AttachmentPrompt
+import com.rgfs.chatui.attachments.Attachments
+import com.rgfs.chatui.data.AttachmentEntity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rgfs.chatui.data.ChatListItem
@@ -80,6 +85,8 @@ data class Message(
     val searching: Boolean = false,
     /** What the model did with tools, in order ("Searched the library for “aqueducts”"). */
     val activity: List<String> = emptyList(),
+    /** Files the user attached, or a reply created. */
+    val attachments: List<AttachmentEntity> = emptyList(),
 )
 
 data class ChatUiState(
@@ -116,7 +123,14 @@ data class ChatUiState(
     val useLibrary: Boolean = true,
     /** A sentence of the user's last message worth remembering, offered under it. */
     val memorySuggestion: MemorySuggestion? = null,
+    /** Files attached to the message being written, not sent yet. */
+    val pending: List<AttachmentEntity> = emptyList(),
+    /** A picked file is being copied in. */
+    val attaching: Boolean = false,
 ) {
+    /** The loaded model can see images. */
+    val supportsImages: Boolean get() = (engine as? EngineState.Ready)?.supportsImages == true
+
     /** The Library chip shows once a library can be searched. */
     val hasLibrary: Boolean get() = libraries.any { it.enabled && it.hasFullText }
 
@@ -175,7 +189,10 @@ class ChatViewModel(
     private val compactor: Compactor,
     private val library: OfflineLibrary,
     private val memory: Memory,
+    private val attachments: Attachments,
 ) : ViewModel() {
+    private val pending = MutableStateFlow(emptyList<AttachmentEntity>())
+    private val attaching = MutableStateFlow(0)
     private val dismissedSuggestions = MutableStateFlow(emptySet<Long>())
     private val retriever = Retriever(library)
     private val session = MutableStateFlow(Session())
@@ -189,7 +206,14 @@ class ChatViewModel(
     private var tempIds = -1_000L
 
     private val savedMessages = session.flatMapLatest { s ->
-        if (s.chatId == null || s.temporary) flowOf(emptyList()) else repository.messages(s.chatId).map { list -> list.map { it.toMessage() } }
+        if (s.chatId == null || s.temporary) {
+            flowOf(emptyList())
+        } else {
+            combine(repository.messages(s.chatId), attachments.forChat(s.chatId)) { list, files ->
+                val byMessage = files.groupBy { it.messageId }
+                list.map { it.toMessage().copy(attachments = byMessage[it.id].orEmpty()) }
+            }
+        }
     }
     private val ledgerSnapshot = session.flatMapLatest { s ->
         if (s.chatId == null || s.temporary) flowOf(LedgerSnapshot()) else ledger.observe(s.chatId)
@@ -202,9 +226,9 @@ class ChatViewModel(
         combine(session, savedMessages, streaming, title, ::ChatParts),
         combine(repository.chats, repository.folders, ::Pair),
         combine(engine.state, modelStore.models, importProgress, error, ::ModelParts),
-        combine(settings, ledgerSnapshot, compactingChatId, library.files, combine(memory.memories, dismissedSuggestions, ::Pair), ::LedgerParts),
+        combine(settings, ledgerSnapshot, compactingChatId, library.files, combine(memory.memories, dismissedSuggestions, pending, attaching, ::MemoryParts), ::LedgerParts),
     ) { parts, (chats, folders), model, (settings, snapshot, compactingId, libraries, memoryParts) ->
-        val (memories, dismissed) = memoryParts
+        val (memories, dismissed, pendingFiles, attachingCount) = memoryParts
         val s = parts.session
         val contextTokens = (model.engine as? EngineState.Ready)?.contextTokens ?: settings.contextTokens
         val base = if (s.temporary) s.temporaryMessages else parts.saved
@@ -226,7 +250,7 @@ class ChatViewModel(
             folders = folders,
             ledger = snapshot,
             contextUsed = WorkingViewBuilder.estimate(
-                base.toTurns(), snapshot.episodes, snapshot.facts, Budget(contextTokens), engine.estimator,
+                base.toTurns(contextTokens), snapshot.episodes, snapshot.facts, Budget(contextTokens), engine.estimator,
                 pinned = if (settings.useMemory && !s.temporary) Memory.instruction(memories) else null,
             ),
             contextTokens = contextTokens,
@@ -234,6 +258,8 @@ class ChatViewModel(
             libraries = libraries,
             useLibrary = settings.useLibrary,
             memorySuggestion = if (s.temporary || reply?.belongsTo(s) == true) null else suggestion(base, memories, dismissed),
+            pending = pendingFiles,
+            attaching = attachingCount > 0,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChatUiState())
 
@@ -263,10 +289,13 @@ class ChatViewModel(
     }
 
     fun send(text: String) {
-        val prompt = text.trim()
+        val typed = text.trim()
         val current = state.value
-        if (prompt.isEmpty() || current.isGenerating || !current.canSend) return
-        val history = current.messages.toTurns()
+        val files = current.pending
+        if (typed.isEmpty() && files.isEmpty() || current.isGenerating || !current.canSend || current.attaching) return
+        val history = current.messages.toTurns(current.contextTokens)
+        val prompt = AttachmentPrompt.compose(typed, files, maxFileChars(current.contextTokens, files))
+        pending.value = emptyList()
         error.value = null
         job = viewModelScope.launch {
             // The user comes first: summarizing can wait.
@@ -275,15 +304,73 @@ class ChatViewModel(
             // The chat this reply belongs to, even if the user switches chats while it streams.
             val owner: Session
             if (s.temporary) {
-                session.update { it.copy(temporaryMessages = it.temporaryMessages + Message(tempIds--, Role.User, prompt)) }
+                session.update { it.copy(temporaryMessages = it.temporaryMessages + Message(tempIds--, Role.User, typed, attachments = files)) }
                 owner = session.value
             } else {
-                val chatId = s.chatId ?: repository.createChat(prompt).also { id -> session.update { it.copy(chatId = id) } }
-                repository.addMessage(chatId, "user", prompt)
+                val chatId = s.chatId ?: repository.createChat(typed.ifEmpty { files.first().name }).also { id -> session.update { it.copy(chatId = id) } }
+                val messageId = repository.addMessage(chatId, "user", typed)
+                attachments.save(messageId, files)
                 owner = session.value
             }
-            reply(history, prompt, owner)
+            reply(history, prompt, owner, imagesOf(files))
         }
+    }
+
+    /** The bytes of the images among [files], for a model that can see them. */
+    private suspend fun imagesOf(files: List<AttachmentEntity>): List<ByteArray> {
+        if (state.value.supportsImages.not()) return emptyList()
+        return files.filter { it.isImage }.mapNotNull { runCatching { attachments.bytes(it) }.getOrNull() }
+    }
+
+    /** Each text file gets an equal part of 40% of the window. */
+    private fun maxFileChars(contextTokens: Int, files: List<AttachmentEntity>): Int {
+        val textFiles = files.count { !it.isImage }.coerceAtLeast(1)
+        return (contextTokens * FILE_SHARE * engine.estimator.charsPerToken / textFiles).toInt()
+    }
+
+    /** Copies picked files in and shows them in the composer until the message is sent. */
+    fun attach(uris: List<Uri>) {
+        val temporary = session.value.temporary
+        viewModelScope.launch {
+            attaching.update { it + 1 }
+            try {
+                for (uri in uris) {
+                    try {
+                        val file = attachments.import(uri, temporary)
+                        if (file.isImage && !state.value.supportsImages) {
+                            attachments.discard(file)
+                            error.value = "This model can't see images. Gemma 4 and Gemma 3n can."
+                            continue
+                        }
+                        pending.update { it + file.copy(id = tempIds--) }
+                    } catch (e: AttachmentException) {
+                        error.value = e.message
+                    } catch (e: Exception) {
+                        error.value = "Couldn't attach the file: ${e.message ?: e.javaClass.simpleName}"
+                    }
+                }
+            } finally {
+                attaching.update { it - 1 }
+            }
+        }
+    }
+
+    /** A photo just taken with the camera. */
+    fun attachPhoto(bitmap: Bitmap) {
+        val temporary = session.value.temporary
+        viewModelScope.launch {
+            try {
+                pending.update { it + attachments.importPhoto(bitmap, temporary).copy(id = tempIds--) }
+            } catch (e: Exception) {
+                error.value = "Couldn't attach the photo: ${e.message ?: e.javaClass.simpleName}"
+            }
+        }
+    }
+
+    fun removePending(id: Long) {
+        val file = pending.value.firstOrNull { it.id == id } ?: return
+        pending.update { list -> list.filterNot { it.id == id } }
+        viewModelScope.launch { attachments.discard(file) }
     }
 
     /** Replaces the last reply with a new one for the same question. */
@@ -293,8 +380,9 @@ class ChatViewModel(
         if (current.isGenerating || !current.canSend || last == null || last.role != Role.Assistant) return
         val promptIndex = current.messages.indexOfLast { it.role == Role.User }
         if (promptIndex < 0) return
-        val prompt = current.messages[promptIndex].text
-        val history = current.messages.subList(0, promptIndex).toTurns()
+        val question = current.messages[promptIndex]
+        val prompt = AttachmentPrompt.compose(question.text, question.attachments, maxFileChars(current.contextTokens, question.attachments))
+        val history = current.messages.subList(0, promptIndex).toTurns(current.contextTokens)
         error.value = null
         job = viewModelScope.launch {
             compactJob?.cancelAndJoin()
@@ -304,11 +392,11 @@ class ChatViewModel(
             } else {
                 repository.deleteMessage(last.id)
             }
-            reply(history, prompt, session.value)
+            reply(history, prompt, session.value, imagesOf(question.attachments))
         }
     }
 
-    private suspend fun reply(history: List<Turn>, prompt: String, owner: Session) {
+    private suspend fun reply(history: List<Turn>, prompt: String, owner: Session, images: List<ByteArray> = emptyList()) {
         val placeholder = Message(STREAMING_ID, Role.Assistant, "", streaming = true, model = state.value.model?.name)
         streaming.value = Streaming(placeholder, if (owner.temporary) null else owner.chatId, if (owner.temporary) owner.token else null)
         try {
@@ -322,7 +410,7 @@ class ChatViewModel(
             val started = System.currentTimeMillis()
             fun elapsed() = System.currentTimeMillis() - started
             streaming.update { it?.copy(message = it.message.copy(model = ready.model.name)) }
-            val options = ReplyOptions(thinking, samplingFor(ready.model.family, thinking))
+            val options = ReplyOptions(thinking, samplingFor(ready.model.family, thinking), images = images)
             val chatId = owner.chatId.takeUnless { owner.temporary }
             val budget = Budget(ready.contextTokens)
             val retrieval = if (settings.value.useLibrary && library.files.value.any { it.enabled && it.hasFullText }) {
@@ -363,6 +451,11 @@ class ChatViewModel(
                         streaming.update { s ->
                             s?.copy(message = s.message.copy(sources = (s.message.sources + source).distinctBy { it.zimId to it.path }))
                         }
+                    },
+                    createFile = { name, content ->
+                        val file = attachments.create(name, content, owner.temporary).copy(id = tempIds--)
+                        streaming.update { s -> s?.copy(message = s.message.copy(attachments = s.message.attachments + file)) }
+                        file.name
                     },
                 )
             } else {
@@ -446,11 +539,12 @@ class ChatViewModel(
         if (reply == null || reply.text.isBlank()) return
         val thought = reply.thought?.takeIf { it.isNotBlank() }
         if (!owner.temporary && owner.chatId != null) {
-            repository.addMessage(
+            val id = repository.addMessage(
                 owner.chatId, "assistant", reply.text,
                 reasoning = thought, model = reply.model, reasoningMs = reply.thoughtMillis, sources = reply.sources,
                 activity = reply.activity,
             )
+            attachments.save(id, reply.attachments)
         } else if (session.value.temporary && session.value.token == owner.token) {
             // Only while the user is still in the same temporary chat; otherwise it is gone.
             session.update {
@@ -532,6 +626,10 @@ class ChatViewModel(
         }
     }
 
+    fun showError(message: String) {
+        error.value = message
+    }
+
     fun dismissError() {
         error.value = null
     }
@@ -555,7 +653,11 @@ class ChatViewModel(
     fun renameFolder(id: Long, name: String) = viewModelScope.launch { repository.renameFolder(id, name) }
     fun deleteFolder(id: Long) = viewModelScope.launch { repository.deleteFolder(id) }
 
-    private fun List<Message>.toTurns() = filterNot { it.streaming }.map { Turn(fromUser = it.role == Role.User, text = it.text) }
+    /** The chat as the model reads it: user messages with their files quoted. */
+    private fun List<Message>.toTurns(contextTokens: Int) = filterNot { it.streaming }.map {
+        val text = if (it.role == Role.User) AttachmentPrompt.compose(it.text, it.attachments, maxFileChars(contextTokens, it.attachments)) else it.text
+        Turn(fromUser = it.role == Role.User, text = text)
+    }
 
     private data class ChatParts(
         val session: Session,
@@ -569,7 +671,14 @@ class ChatViewModel(
         val snapshot: LedgerSnapshot,
         val compactingChatId: Long?,
         val libraries: List<ZimEntity>,
-        val memory: Pair<List<MemoryEntity>, Set<Long>>,
+        val memory: MemoryParts,
+    )
+
+    private data class MemoryParts(
+        val memories: List<MemoryEntity>,
+        val dismissed: Set<Long>,
+        val pending: List<AttachmentEntity>,
+        val attaching: Int,
     )
 
     private fun suggestion(messages: List<Message>, memories: List<MemoryEntity>, dismissed: Set<Long>): MemorySuggestion? {
@@ -623,6 +732,8 @@ class ChatViewModel(
     companion object {
         private const val STREAMING_ID = Long.MIN_VALUE
         private const val NO_MODEL = "Add a model to start chatting."
+        /** At most this share of the window goes to a message's text files. */
+        private const val FILE_SHARE = 0.4f
 
         /** Background summarizing starts above this share of the window. */
         private const val COMPACT_AT = 0.75
