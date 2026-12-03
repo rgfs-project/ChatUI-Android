@@ -22,10 +22,11 @@ class ChatRepository(private val dao: ChatDao) {
         model: String? = null,
         reasoningMs: Long? = null,
         sources: List<Source> = emptyList(),
+        activity: List<String> = emptyList(),
     ): Long {
         val now = System.currentTimeMillis()
         val id = dao.insertMessage(
-            MessageEntity(chatId = chatId, role = role, text = text, reasoning = reasoning, reasoningMs = reasoningMs, model = model, createdAt = now, sources = Source.encode(sources)),
+            MessageEntity(chatId = chatId, role = role, text = text, reasoning = reasoning, reasoningMs = reasoningMs, model = model, createdAt = now, sources = Source.encode(sources), activity = activity.takeIf { it.isNotEmpty() }?.joinToString("\n")),
         )
         dao.touch(chatId, now)
         return id

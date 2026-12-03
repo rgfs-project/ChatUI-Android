@@ -217,6 +217,19 @@ class ScreenshotTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_library.png")
     }
 
+    // The model used tools: the activity rows sit above the answer.
+    @Test fun chat_tools() {
+        val question = Message(1, Role.User, "How long ago was the Aqua Appia built?", createdAt = 1_793_000_000_000)
+        val reply = Message(
+            2, Role.Assistant, "The Aqua Appia was built in 312 BC [1], so it is 2,338 years old this year.",
+            model = "Gemma 4 E2B", createdAt = 1_793_000_010_000,
+            activity = listOf("Searched the library for “Aqua Appia”", "Read “Aqua Appia”", "Checked the time", "Calculated 2026 + 312 = 2338"),
+            sources = listOf(Source(1, "Aqua_Appia", "Aqua Appia")),
+        )
+        chat(true, ChatUiState(engine = ready, currentChatId = 1, messages = listOf(question, reply)))
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_tools.png")
+    }
+
     @Test fun searchingLibrary() {
         val question = Message(1, Role.User, "Who built the first Roman aqueduct?", createdAt = 1_793_000_000_000)
         val reply = Message(2, Role.Assistant, "", streaming = true, searching = true, createdAt = 1_793_000_001_000)

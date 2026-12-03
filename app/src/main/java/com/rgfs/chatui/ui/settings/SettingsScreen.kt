@@ -110,6 +110,7 @@ class SettingsViewModel(
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settingsRepository.setThemeMode(mode) }
     fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { settingsRepository.setDynamicColor(enabled) }
     fun setUseGpu(enabled: Boolean) = viewModelScope.launch { settingsRepository.setUseGpu(enabled) }
+    fun setUseTools(enabled: Boolean) = viewModelScope.launch { settingsRepository.setUseTools(enabled) }
     fun setContextTokens(tokens: Int) = viewModelScope.launch { settingsRepository.setContextTokens(tokens) }
     fun setAutoCompact(enabled: Boolean) = viewModelScope.launch { settingsRepository.setAutoCompact(enabled) }
     fun setRecentExchanges(count: Int) = viewModelScope.launch { settingsRepository.setRecentExchanges(count) }
@@ -210,13 +211,26 @@ fun SettingsScreen(
                 SegmentedListItem(
                     checked = settings.useGpu,
                     onCheckedChange = { viewModel.setUseGpu(it) },
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
                     colors = segmentColors(),
                     leadingContent = { Icon(painterResource(R.drawable.ic_memory), contentDescription = null) },
                     supportingContent = { Text(stringResource(R.string.use_gpu_summary)) },
                     trailingContent = { Switch(checked = settings.useGpu, onCheckedChange = null) },
                 ) {
                     Text(stringResource(R.string.use_gpu))
+                }
+            }
+            item(key = "tools") {
+                SegmentedListItem(
+                    checked = settings.useTools,
+                    onCheckedChange = { viewModel.setUseTools(it) },
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+                    colors = segmentColors(),
+                    leadingContent = { Icon(painterResource(R.drawable.ic_build), contentDescription = null) },
+                    supportingContent = { Text(stringResource(R.string.use_tools_summary)) },
+                    trailingContent = { Switch(checked = settings.useTools, onCheckedChange = null) },
+                ) {
+                    Text(stringResource(R.string.use_tools))
                 }
             }
 

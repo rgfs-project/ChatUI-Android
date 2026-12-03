@@ -8,7 +8,7 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [FolderEntity::class, ChatEntity::class, MessageEntity::class, MessageFts::class, EpisodeEntity::class, FactEntity::class, ZimEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = true,
     autoMigrations = [
         // 2: messages.reasoningMs for "Thought for Ns".
@@ -17,6 +17,8 @@ import androidx.room.RoomDatabase
         AutoMigration(from = 2, to = 3),
         // 4: the offline library's ZIM files, and the sources a reply drew on.
         AutoMigration(from = 3, to = 4),
+        // 5: the tools a reply used.
+        AutoMigration(from = 4, to = 5),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {

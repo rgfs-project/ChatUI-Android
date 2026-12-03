@@ -12,6 +12,8 @@ import com.rgfs.chatui.data.Source
 import com.rgfs.chatui.data.ZimEntity
 import com.rgfs.chatui.kiwix.OfflineLibrary
 import com.rgfs.chatui.kiwix.Retriever
+import com.rgfs.chatui.llm.ModelFamily
+import com.rgfs.chatui.tools.AppToolbox
 import com.rgfs.chatui.data.Settings
 import com.rgfs.chatui.data.SettingsRepository
 import com.rgfs.chatui.llm.EngineState
@@ -71,6 +73,8 @@ data class Message(
     val sources: List<Source> = emptyList(),
     /** The offline library is being searched for this reply. */
     val searching: Boolean = false,
+    /** What the model did with tools, in order ("Searched the library for “aqueducts”"). */
+    val activity: List<String> = emptyList(),
 )
 
 data class ChatUiState(
@@ -334,10 +338,25 @@ class ChatViewModel(
                 }
                 view = ledger.view(chatId, history, prompt, budget, engine.estimator, retrieval?.context)
             }
-            val request = if (view == null) {
-                engine.reply(history, prompt, options.copy(promptContext = retrieval?.context))
+            val tools = if (settings.value.useTools && ready.model.family != ModelFamily.Other) {
+                val libraryOn = settings.value.useLibrary && library.files.value.any { it.enabled && it.hasFullText }
+                AppToolbox(
+                    library = library.takeIf { libraryOn },
+                    chats = repository,
+                    currentChatId = chatId,
+                    onSource = { source ->
+                        streaming.update { s ->
+                            s?.copy(message = s.message.copy(sources = (s.message.sources + source).distinctBy { it.zimId to it.path }))
+                        }
+                    },
+                )
             } else {
-                engine.reply(view.history, prompt, options.copy(systemInstruction = view.systemInstruction, promptContext = view.promptContext))
+                null
+            }
+            val request = if (view == null) {
+                engine.reply(history, prompt, options.copy(promptContext = retrieval?.context, tools = tools))
+            } else {
+                engine.reply(view.history, prompt, options.copy(systemInstruction = view.systemInstruction, promptContext = view.promptContext, tools = tools))
             }
             request.collect { event ->
                 streaming.update { s ->
@@ -349,6 +368,7 @@ class ChatViewModel(
                             // The first words of the answer end the thinking.
                             is ReplyEvent.Text -> m.copy(text = m.text + event.text, thoughtMillis = m.thoughtMillis ?: m.thought?.let { elapsed() })
                             is ReplyEvent.Usage -> m
+                            is ReplyEvent.ToolUsed -> m.copy(activity = m.activity + event.activity.label)
                         },
                     )
                 }
@@ -414,6 +434,7 @@ class ChatViewModel(
             repository.addMessage(
                 owner.chatId, "assistant", reply.text,
                 reasoning = thought, model = reply.model, reasoningMs = reply.thoughtMillis, sources = reply.sources,
+                activity = reply.activity,
             )
         } else if (session.value.temporary && session.value.token == owner.token) {
             // Only while the user is still in the same temporary chat; otherwise it is gone.
@@ -551,6 +572,7 @@ class ChatViewModel(
         thought = reasoning,
         thoughtMillis = reasoningMs,
         sources = Source.decode(sources),
+        activity = activity?.lines()?.filter { it.isNotBlank() }.orEmpty(),
     )
 
     companion object {

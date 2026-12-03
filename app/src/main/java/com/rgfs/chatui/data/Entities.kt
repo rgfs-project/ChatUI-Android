@@ -68,6 +68,8 @@ data class MessageEntity(
     val createdAt: Long,
     /** Offline-library articles the reply was given, one per line (see [Source]). */
     val sources: String? = null,
+    /** What the model did with tools while it answered, one line each ("Checked the time"). */
+    val activity: String? = null,
 )
 
 /** Full-text index over message text, kept in sync with [MessageEntity] by Room. */

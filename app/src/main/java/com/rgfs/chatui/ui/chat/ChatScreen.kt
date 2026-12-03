@@ -529,6 +529,7 @@ private fun UserMessage(message: Message) {
 private fun AssistantMessage(message: Message, canRegenerate: Boolean, onRegenerate: () -> Unit, onOpenSource: (Source) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         if (message.thought != null) ThoughtSection(message)
+        if (message.activity.isNotEmpty()) ActivityRows(message.activity)
         AnimatedContent(
             targetState = message.text.isEmpty() && message.streaming && message.thought == null,
             label = "waiting",
@@ -555,6 +556,25 @@ private fun AssistantMessage(message: Message, canRegenerate: Boolean, onRegener
                         ReplyActions(message, canRegenerate, onRegenerate)
                     }
                 }
+            }
+        }
+    }
+}
+
+/** What the model did with tools before answering, one quiet line each. */
+@Composable
+private fun ActivityRows(activity: List<String>) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        activity.forEach { line ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 24.dp)) {
+                Icon(
+                    painterResource(if (line.startsWith("Searched") || line.startsWith("Read")) R.drawable.ic_travel_explore else R.drawable.ic_build),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(line, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

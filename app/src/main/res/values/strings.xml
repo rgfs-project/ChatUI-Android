@@ -142,4 +142,6 @@
     <string name="open_library">Open</string>
     <string name="article_missing">This article isn\'t in the library anymore.</string>
     <string name="adding_library">Adding library…</string>
+    <string name="use_tools">Let the model use tools</string>
+    <string name="use_tools_summary">Search the library and your chats, check the time, and calculate while answering. Gemma and Qwen models.</string>
 </resources>

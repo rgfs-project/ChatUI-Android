@@ -7,6 +7,14 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.ModelInfo
+import com.google.ai.edge.litertlm.OpenApiTool
+import com.google.ai.edge.litertlm.tool
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import com.google.ai.edge.litertlm.RepetitionPenaltyConfig
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
@@ -47,7 +55,11 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
     private var conversation: Conversation? = null
     private var conversationKey: ConversationKey? = null
 
-    private data class ConversationKey(val system: String?, val history: List<Turn>, val sampling: Sampling?)
+    private data class ConversationKey(val system: String?, val history: List<Turn>, val sampling: Sampling?, val tools: List<String>)
+
+    /** Where the open conversation's tool calls report to; replaced for each reply. */
+    @Volatile private var toolEvents: Channel<ReplyEvent>? = null
+    @Volatile private var toolbox: Toolbox? = null
 
     override suspend fun load(model: LocalModel, preferGpu: Boolean, contextTokens: Int) = withContext(native) {
         closeAll()
@@ -102,7 +114,7 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
         _state.value = EngineState.NoModel
     }
 
-    override fun reply(history: List<Turn>, prompt: String, options: ReplyOptions): Flow<ReplyEvent> = flow {
+    override fun reply(history: List<Turn>, prompt: String, options: ReplyOptions): Flow<ReplyEvent> = channelFlow {
         val ready = _state.value as? EngineState.Ready ?: error("No model is loaded.")
         val system = options.systemInstruction?.takeIf { it.isNotBlank() }
         val context = options.promptContext?.takeIf { it.isNotBlank() }
@@ -110,7 +122,12 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
         val budget = contextTokens - LlmEngine.REPLY_RESERVE_TOKENS -
             estimator.estimate(system.orEmpty()) - estimator.estimate(context.orEmpty())
         val trimmed = ContextTrimmer.trim(history, prompt, budgetTokens = budget.coerceAtLeast(MIN_BUDGET_TOKENS), estimator = estimator)
-        val open = conversationFor(system, trimmed.history, options.sampling)
+        val open = conversationFor(system, trimmed.history, options.sampling, options.tools)
+        // Tool calls run on LiteRT-LM's callback thread; they report here.
+        val events = Channel<ReplyEvent>(Channel.UNLIMITED)
+        toolEvents = events
+        toolbox = options.tools
+        val forward = launch { events.receiveAsFlow().collect { send(it) } }
         val sent = if (context != null) "$context\n\n${trimmed.prompt}" else trimmed.prompt
         val answer = StringBuilder()
         var thought = false
@@ -123,12 +140,12 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
             ).collect { message ->
                 message.channels[THOUGHT_CHANNEL]?.takeIf { it.isNotEmpty() }?.let {
                     thought = true
-                    emit(ReplyEvent.Thought(it))
+                    send(ReplyEvent.Thought(it))
                 }
                 val text = message.toString()
                 if (text.isNotEmpty()) {
                     answer.append(text)
-                    emit(ReplyEvent.Text(text))
+                    send(ReplyEvent.Text(text))
                 }
             }
             finished = true
@@ -140,15 +157,19 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
                     val turns = trimmed.history.size + 2
                     estimator.calibrate(chars, tokens - turns * ContextTrimmer.TURN_OVERHEAD_TOKENS)
                 }
-                emit(ReplyEvent.Usage(tokens))
+                send(ReplyEvent.Usage(tokens))
             }
         } finally {
+            toolEvents = null
+            events.close()
+            forward.join()
             if (finished) {
                 // The conversation now holds this exchange; the next reply can continue from it.
                 conversationKey = ConversationKey(
                     system,
                     trimmed.history + Turn(fromUser = true, trimmed.prompt) + Turn(fromUser = false, answer.toString()),
                     options.sampling,
+                    options.tools.names(),
                 )
             } else {
                 // Stopped or failed: LiteRT-LM can't roll a conversation back, so start clean next time.
@@ -185,8 +206,8 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
         answer.toString()
     }
 
-    private fun conversationFor(system: String?, history: List<Turn>, sampling: Sampling?): Conversation {
-        val key = ConversationKey(system, history, sampling)
+    private fun conversationFor(system: String?, history: List<Turn>, sampling: Sampling?, tools: Toolbox?): Conversation {
+        val key = ConversationKey(system, history, sampling, tools.names())
         conversation?.let { if (key == conversationKey && it.isAlive) return it }
         closeConversation()
         val loaded = engine ?: error("No model is loaded.")
@@ -195,10 +216,37 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
                 systemInstruction = system?.let { Contents.of(it) },
                 initialMessages = history.map { if (it.fromUser) Message.user(it.text) else Message.model(it.text) },
                 samplerConfig = sampling?.let { SamplerConfig(topK = it.topK, topP = it.topP, temperature = it.temperature) },
+                tools = tools?.specs.orEmpty().map { tool(BridgedTool(it)) },
             ),
         ).also {
             conversation = it
             conversationKey = key
+        }
+    }
+
+    private fun Toolbox?.names(): List<String> = this?.specs?.map { it.name }.orEmpty()
+
+    /**
+     * A tool as LiteRT-LM sees it. It always calls the current reply's [Toolbox], so a conversation
+     * kept for the next reply still reaches that reply's tools.
+     */
+    private inner class BridgedTool(private val spec: ToolSpec) : OpenApiTool {
+        override fun getToolDescriptionJsonString(): String = JSONObject()
+            .put("name", spec.name)
+            .put("description", spec.description)
+            .put("parameters", JSONObject(spec.parametersJson))
+            .toString()
+
+        override fun execute(paramsJsonString: String): String {
+            val box = toolbox ?: return """{"error":"Tools aren't available right now."}"""
+            return try {
+                // LiteRT-LM waits for the answer on its own callback thread.
+                val (result, activity) = runBlocking { box.run(spec.name, paramsJsonString) }
+                toolEvents?.trySend(ReplyEvent.ToolUsed(activity))
+                result
+            } catch (e: Exception) {
+                JSONObject().put("error", e.message ?: e.javaClass.simpleName).toString()
+            }
         }
     }
 

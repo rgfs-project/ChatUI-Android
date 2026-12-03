@@ -53,7 +53,7 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [x] GPU backend with CPU fallback; "Use GPU" setting reloads the model
 - [x] Streaming replies; Stop keeps what was written
 - [x] Thinking toggle ("Think" chip, only for models that can reason); collapsible reasoning with "Thought for Ns", saved with the reply
-- [ ] Activity timeline above a reply while it works (needs tools: moves to step 5 with Kiwix search)
+- [x] Activity timeline above a reply while it works (built in step 5 with the tools)
 - [x] A dot on a chat in the list while its reply is still being written; replies keep going when you switch saved chats
 - [x] Per-model sampling presets (Gemma 4, Qwen3.5 thinking / non-thinking, presence penalty)
 - [x] Each reply labeled with its model
@@ -87,14 +87,17 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [x] libkiwix integration (`org.kiwix:libkiwix` 2.7.0 from Maven Central, no NDK build); add `.zim` files with the file picker. Files stay where they are: the app keeps a read permission and opens them by file descriptor, so a 100 GB Wikipedia needs no copy
 - [x] Library manager in Settings: each file with its size and article count, a switch for searching it, Open (main page) and Remove; files without a search index are shown but can't be searched
 - [x] Automatic retrieval: the message's keywords searched across the enabled files, and the best-matching paragraphs of the top articles quoted before the message with numbered sources (30% of the context window at most)
-- [ ] `kiwix_search` and `kiwix_read` tools, with repair of malformed tool calls
+- [x] `kiwix_search` and `kiwix_read` tools (LiteRT-LM's automatic tool calling; `kiwix_read` also takes a title, which small models often pass instead of the path)
+- [ ] Repair of malformed tool calls (LiteRT-LM parses tool calls itself; needs its manual mode and a phone to see what Gemma gets wrong)
 - [x] 📚 Source chips under answers ("[1] Aqua Appia"), saved with the reply (database version 4)
 - [x] Offline article reader: a WebView served entirely from the ZIM file (pages, images, styles, links between articles); nothing else loads
 - [x] Library toggle: "Search offline library" in the + menu, shown as a Library chip in the composer while on (two chips move to a row under the text); "Add an offline library" in the same menu before there is one
-- [ ] Other tools: search earlier chats, time, calculator, create file
-- [ ] Tool calls shown as chips
+- [x] Other tools: search earlier chats (leaves out the current one), time, calculator (exact arithmetic with its own parser; nothing else is evaluated)
+- [ ] Create-file tool (moved to step 7, with the Library screen for files replies create)
+- [x] Tool calls shown in the reply as activity rows ("Searched the library for “aqueducts”", "Read “Aqua Appia”"), saved with it (database version 5); articles it reads become source chips
+- [x] "Let the model use tools" setting (Gemma and Qwen models)
 - [ ] Memory: suggestions as chips the user saves; Memory screen in Settings
-- [x] Tests: HTML to text, source encoding, retrieval (passage choice, numbering, budget, no match) against a fake library, view model (passages reach the model, sources saved, library off searches nothing)
+- [x] Tests: calculator, each tool (results, errors as JSON, title instead of path, chat search), the view model saving tool activity; HTML to text, source encoding, retrieval (passage choice, numbering, budget, no match) against a fake library, view model (passages reach the model, sources saved, library off searches nothing)
 - [ ] 📱 Check on the test phone: add a Wikipedia ZIM, search speed, answer quality with sources, the reader
 
 ## Step 6: Rich replies

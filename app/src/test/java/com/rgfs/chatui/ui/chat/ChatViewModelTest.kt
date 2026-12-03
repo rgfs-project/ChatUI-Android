@@ -61,6 +61,10 @@ private class FakeEngine : LlmEngine {
 
     override fun reply(history: List<Turn>, prompt: String, options: ReplyOptions): Flow<ReplyEvent> = flow {
         calls += Triple(history, prompt, options)
+        if ("time" in prompt) {
+            val (_, activity) = options.tools!!.run("get_time", "{}")
+            emit(ReplyEvent.ToolUsed(activity))
+        }
         emit(ReplyEvent.Thought("Let me think."))
         emit(ReplyEvent.Text("Hello"))
         gate?.await()
@@ -250,5 +254,18 @@ class ChatViewModelTest {
         savedMessages(chatId, 2)
         assertTrue(library.queries.isEmpty())
         assertEquals(null, engine.calls.single().third.promptContext)
+    }
+
+    @Test
+    fun tools_areOffered_andWhatTheyDidIsSaved() {
+        waitFor { it.canSend }
+        vm.send("What time is it?")
+        val chatId = waitFor { it.currentChatId != null }.currentChatId!!
+        val saved = savedMessages(chatId, 2)
+        val names = engine.calls.single().third.tools!!.specs.map { it.name }
+        // The library is off in this test, so only the other tools are offered.
+        assertEquals(listOf("search_chats", "get_time", "calculate"), names)
+        assertEquals("Checked the time", saved[1].activity)
+        assertEquals(listOf("Checked the time"), waitFor { it.messages.size == 2 && !it.isGenerating }.messages[1].activity)
     }
 }

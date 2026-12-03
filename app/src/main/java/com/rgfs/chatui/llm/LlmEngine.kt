@@ -16,6 +16,23 @@ sealed interface ReplyEvent {
 
     /** Sent last: how many tokens the conversation now holds, out of the context window. */
     data class Usage(val tokens: Int) : ReplyEvent
+
+    /** The model used a tool; [activity] says what it did, for the reply's activity rows. */
+    data class ToolUsed(val activity: ToolActivity) : ReplyEvent
+}
+
+/** A tool the model can call: a name, what it does, and its parameters as a JSON schema object. */
+data class ToolSpec(val name: String, val description: String, val parametersJson: String)
+
+/** One thing a tool did, as the reply shows it ("Searched the library for “aqueducts”"). */
+data class ToolActivity(val tool: String, val label: String)
+
+/** The tools offered for one reply, and what runs them. */
+interface Toolbox {
+    val specs: List<ToolSpec>
+
+    /** Runs [name] with its JSON [arguments]; returns the JSON result and what to show. */
+    suspend fun run(name: String, arguments: String): Pair<String, ToolActivity>
 }
 
 /** Which processor runs the model. */
@@ -89,4 +106,6 @@ data class ReplyOptions(
      * the next reply's [history] holds the plain prompt.
      */
     val promptContext: String? = null,
+    /** Tools the model may call while it answers, or null for none. */
+    val tools: Toolbox? = null,
 )
