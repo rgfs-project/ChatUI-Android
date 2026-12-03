@@ -122,6 +122,7 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit) {
             ChatScreen(
                 state = state,
                 showMenuButton = !expanded,
+                showNewChatButton = !expanded,
                 onMenu = { scope.launch { railState.expand() } },
                 onNewChat = viewModel::newChat,
                 onSetTemporary = viewModel::setTemporary,

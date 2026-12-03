@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -78,9 +78,6 @@ import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
 import com.rgfs.chatui.R
 import kotlinx.coroutines.launch
 
@@ -90,6 +87,8 @@ fun ChatScreen(
     state: ChatUiState,
     showMenuButton: Boolean,
     onMenu: () -> Unit,
+    /** False when a permanent sidebar already shows its New chat button. */
+    showNewChatButton: Boolean = true,
     onNewChat: () -> Unit,
     onSetTemporary: (Boolean) -> Unit,
     onSelectModel: (String) -> Unit,
@@ -148,7 +147,7 @@ fun ChatScreen(
                             ) {
                                 Icon(painterResource(R.drawable.ic_history_toggle_off), stringResource(R.string.temporary_chat))
                             }
-                        } else {
+                        } else if (showNewChatButton) {
                             IconButton(onClick = onNewChat) {
                                 Icon(painterResource(R.drawable.ic_edit_square), stringResource(R.string.new_chat))
                             }
@@ -216,6 +215,8 @@ fun ChatScreen(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .onSizeChanged { composerHeight = it.height }
+                    // Opaque, so scrolled messages never show through around the controls.
+                    .background(MaterialTheme.colorScheme.surface)
                     .navigationBarsPadding()
                     .imePadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -357,7 +358,7 @@ private fun UserMessage(message: Message) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(24.dp),
+            shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.widthIn(max = 320.dp).padding(start = 48.dp),
         ) {
             Text(
@@ -411,20 +412,21 @@ private fun InputBar(
 
     // Attach sits in its own circle beside the pill, so the pill holds only what you type and the send button.
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-        Surface(
-            onClick = { /* The attach sheet (camera, photos, files, Kiwix, thinking) arrives in steps 5 and 7. */ },
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = CircleShape,
-            shadowElevation = 3.dp,
-            modifier = Modifier.size(56.dp).semantics { contentDescription = attachLabel },
+        // A medium (56dp) tonal icon button, as tall as the empty input pill.
+        FilledTonalIconButton(
+            onClick = { /* The attach menu (camera, photos, files, Kiwix, thinking) arrives in steps 5 and 7. */ },
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+            modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
         ) {
-            Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_add), contentDescription = null) }
+            Icon(painterResource(R.drawable.ic_add), attachLabel)
         }
         Spacer(Modifier.size(8.dp))
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(28.dp),
-            shadowElevation = 3.dp,
+            shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.weight(1f),
         ) {
         Row(

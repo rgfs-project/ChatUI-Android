@@ -73,4 +73,6 @@
     <string name="disclaimer">AI on your phone can make mistakes. Check important info.</string>
     <string name="expand_section">Show %1$s</string>
     <string name="collapse_section">Hide %1$s</string>
+    <string name="expanded">Expanded</string>
+    <string name="collapsed">Collapsed</string>
 </resources>

@@ -41,6 +41,7 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [x] Collapsible sections in the chat list; New chat highlighted while on an empty chat
 - [x] Input: attach button in its own circle beside the pill; tonal mic button
 - [x] Material 3 pass (I/O 2026 guidance): contained `SearchBar`, Expressive vertical menus for chat, folder, reply and model menus (replacing bottom sheets and plain dropdowns), default list selection colors, 24dp icons in 48dp buttons, Google Sans Flex across the baseline and emphasized type scales
+- [x] M3 review fixes: one New chat per layout (app bar on phones, sidebar on tablets), tonal composer with no drop shadows, M3 shape tokens and medium icon button, chat ⋮ on hover and keyboard focus, section expanded/collapsed announced, rows grow with font size (200% render), composer never covers messages (IME and multi-line)
 - [x] Unit tests (Robolectric): saving, search, delete cascade, folder delete, titles, time groups
 - [ ] Moved to step 7: attachments table (it comes with image input)
 - [ ] Moved to Later: accent color picker for phones without dynamic color (they get the default palette for now)

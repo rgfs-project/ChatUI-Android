@@ -2,6 +2,12 @@ package com.rgfs.chatui.ui.chatlist
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -250,8 +256,9 @@ private fun LazyListScope.sectionHeader(
     item(key = "h$key") {
         val rotation by animateFloatAsState(if (collapsed) -90f else 0f, label = "chevron")
         val text = label()
+        val state = stringResource(if (collapsed) R.string.collapsed else R.string.expanded)
         Row(
-            Modifier.fillMaxWidth().padding(start = RowInset, end = RowInset, top = 8.dp).height(RowHeight),
+            Modifier.fillMaxWidth().padding(start = RowInset, end = RowInset, top = 8.dp).heightIn(min = RowHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
@@ -260,6 +267,7 @@ private fun LazyListScope.sectionHeader(
                     .clickable(
                         onClickLabel = stringResource(if (collapsed) R.string.expand_section else R.string.collapse_section, text),
                     ) { onToggle() }
+                    .semantics { stateDescription = state }
                     .padding(start = ContentStart, end = 8.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -286,14 +294,19 @@ private fun ChatRow(
     indent: Boolean = false,
 ) {
     var menu by rememberSaveable { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
     Box {
         ListRow(
             selected = selected,
             onClick = { actions.onOpenChat(chat.id) },
             onLongClick = { menu = true },
             indent = indent,
-            // The options button shows on the open chat only; long-press opens the same menu on any row.
-            trailing = if (selected) {
+            interactionSource = interaction,
+            // The options button shows on the open chat and on a hovered or focused row, so mouse
+            // and keyboard users reach it; touch users can also long-press any row.
+            trailing = if (selected || hovered || focused || menu) {
                 {
                     IconButton(onClick = { menu = true }) {
                         Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.chat_options, chat.title))
@@ -385,6 +398,7 @@ private fun ListRow(
     height: androidx.compose.ui.unit.Dp? = RowHeight,
     supporting: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -402,6 +416,7 @@ private fun ListRow(
         supportingContent = supporting,
         trailingContent = trailing,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        interactionSource = interactionSource,
         contentPadding = PaddingValues(
             // Chats inside a folder line up with the folder's name (24dp icon + 16dp gap).
             start = if (indent) ContentStart + 40.dp else ContentStart,
@@ -412,7 +427,7 @@ private fun ListRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = RowInset)
-            .then(if (height != null) Modifier.height(height) else Modifier),
+            .then(if (height != null) Modifier.heightIn(min = height) else Modifier),
         content = content,
     )
 }

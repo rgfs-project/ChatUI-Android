@@ -123,6 +123,19 @@ class ScreenshotTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_list_search.png")
     }
 
+    // System font size at 200%: rows must grow, not clip.
+    @Test fun chatList_largeFont() {
+        RuntimeEnvironment.setFontScale(2f)
+        list()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_list_font200.png")
+    }
+
+    @Test fun chat_largeFont() {
+        RuntimeEnvironment.setFontScale(2f)
+        chat(false, conversation)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_font200.png")
+    }
+
     private object NoActions : ChatListActions {
         override fun onQueryChange(query: String) {}
         override fun onNewChat() {}
