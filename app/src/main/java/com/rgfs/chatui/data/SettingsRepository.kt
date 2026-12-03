@@ -3,6 +3,7 @@ package com.rgfs.chatui.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -19,7 +20,18 @@ data class Settings(
     val useGpu: Boolean = true,
     /** Let models that can reason think before they answer. */
     val thinking: Boolean = false,
-)
+    /** The context window in tokens. Bigger remembers more word for word but is slower and uses more memory. */
+    val contextTokens: Int = 4096,
+    /** Summarize older turns in the background once a chat nears the window. */
+    val autoCompact: Boolean = true,
+    /** Exchanges (a message and its reply) always kept word for word. */
+    val recentExchanges: Int = 3,
+) {
+    companion object {
+        val CONTEXT_SIZES = listOf(4096, 8192, 16384, 32768)
+        val RECENT_EXCHANGES = listOf(2, 3, 5, 8)
+    }
+}
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
@@ -30,6 +42,9 @@ class SettingsRepository(private val context: Context) {
         val modelPath = stringPreferencesKey("model_path")
         val useGpu = booleanPreferencesKey("use_gpu")
         val thinking = booleanPreferencesKey("thinking")
+        val contextTokens = intPreferencesKey("context_tokens")
+        val autoCompact = booleanPreferencesKey("auto_compact")
+        val recentExchanges = intPreferencesKey("recent_exchanges")
     }
 
     val settings: Flow<Settings> = context.dataStore.data.map { prefs ->
@@ -39,6 +54,9 @@ class SettingsRepository(private val context: Context) {
             modelPath = prefs[Keys.modelPath],
             useGpu = prefs[Keys.useGpu] ?: true,
             thinking = prefs[Keys.thinking] ?: false,
+            contextTokens = prefs[Keys.contextTokens]?.takeIf { it in Settings.CONTEXT_SIZES } ?: 4096,
+            autoCompact = prefs[Keys.autoCompact] ?: true,
+            recentExchanges = prefs[Keys.recentExchanges]?.takeIf { it in Settings.RECENT_EXCHANGES } ?: 3,
         )
     }
 
@@ -47,4 +65,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setModelPath(path: String?) = context.dataStore.edit { if (path == null) it.remove(Keys.modelPath) else it[Keys.modelPath] = path }
     suspend fun setUseGpu(enabled: Boolean) = context.dataStore.edit { it[Keys.useGpu] = enabled }
     suspend fun setThinking(enabled: Boolean) = context.dataStore.edit { it[Keys.thinking] = enabled }
+    suspend fun setContextTokens(tokens: Int) = context.dataStore.edit { it[Keys.contextTokens] = tokens }
+    suspend fun setAutoCompact(enabled: Boolean) = context.dataStore.edit { it[Keys.autoCompact] = enabled }
+    suspend fun setRecentExchanges(count: Int) = context.dataStore.edit { it[Keys.recentExchanges] = count }
 }

@@ -19,12 +19,18 @@ import com.rgfs.chatui.llm.ReplyEvent
 import com.rgfs.chatui.llm.ReplyOptions
 import com.rgfs.chatui.llm.Turn
 import com.rgfs.chatui.llm.samplingFor
+import com.rgfs.chatui.ledger.Budget
+import com.rgfs.chatui.ledger.Compactor
+import com.rgfs.chatui.ledger.Ledger
+import com.rgfs.chatui.ledger.LedgerSnapshot
+import com.rgfs.chatui.ledger.WorkingViewBuilder
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -79,7 +85,21 @@ data class ChatUiState(
     val busyElsewhere: Boolean = false,
     val chats: List<ChatListItem> = emptyList(),
     val folders: List<FolderEntity> = emptyList(),
+    /** Summaries and facts standing in for this chat's older turns. */
+    val ledger: LedgerSnapshot = LedgerSnapshot(),
+    /** About how many tokens of the context window this chat fills. */
+    val contextUsed: Int = 0,
+    /** The context window, in tokens. */
+    val contextTokens: Int = Settings().contextTokens,
+    /** Older turns of this chat are being summarized. */
+    val compacting: Boolean = false,
 ) {
+    /** How full the context window is, 0 to 1. */
+    val contextFraction: Float get() = (contextUsed.toFloat() / contextTokens.coerceAtLeast(1)).coerceIn(0f, 1f)
+
+    /** The message after which older turns are only in summaries. */
+    val summarizedUpTo: Long? get() = ledger.coveredUpToMessageId
+
     val isGenerating: Boolean get() = messages.lastOrNull()?.streaming == true
 
     val model: LocalModel?
@@ -125,6 +145,8 @@ class ChatViewModel(
     private val engine: LlmEngine,
     private val modelStore: ModelStore,
     private val settingsRepository: SettingsRepository,
+    private val ledger: Ledger,
+    private val compactor: Compactor,
 ) : ViewModel() {
     private val session = MutableStateFlow(Session())
     private val streaming = MutableStateFlow<Streaming?>(null)
@@ -132,10 +154,15 @@ class ChatViewModel(
     private val error = MutableStateFlow<String?>(null)
     private val settings = settingsRepository.settings.stateIn(viewModelScope, SharingStarted.Eagerly, Settings())
     private var job: Job? = null
+    private var compactJob: Job? = null
+    private val compactingChatId = MutableStateFlow<Long?>(null)
     private var tempIds = -1_000L
 
     private val savedMessages = session.flatMapLatest { s ->
         if (s.chatId == null || s.temporary) flowOf(emptyList()) else repository.messages(s.chatId).map { list -> list.map { it.toMessage() } }
+    }
+    private val ledgerSnapshot = session.flatMapLatest { s ->
+        if (s.chatId == null || s.temporary) flowOf(LedgerSnapshot()) else ledger.observe(s.chatId)
     }
     private val title = session.flatMapLatest { s ->
         if (s.chatId == null) flowOf(null) else repository.chat(s.chatId).map { it?.title }
@@ -145,9 +172,10 @@ class ChatViewModel(
         combine(session, savedMessages, streaming, title, ::ChatParts),
         combine(repository.chats, repository.folders, ::Pair),
         combine(engine.state, modelStore.models, importProgress, error, ::ModelParts),
-        settings,
-    ) { parts, (chats, folders), model, settings ->
+        combine(settings, ledgerSnapshot, compactingChatId, ::LedgerParts),
+    ) { parts, (chats, folders), model, (settings, snapshot, compactingId) ->
         val s = parts.session
+        val contextTokens = (model.engine as? EngineState.Ready)?.contextTokens ?: settings.contextTokens
         val base = if (s.temporary) s.temporaryMessages else parts.saved
         val reply = parts.streaming
         val here = reply?.belongsTo(s) == true
@@ -165,6 +193,10 @@ class ChatViewModel(
             busyElsewhere = reply != null && !here,
             chats = chats,
             folders = folders,
+            ledger = snapshot,
+            contextUsed = WorkingViewBuilder.estimate(base.toTurns(), snapshot.episodes, snapshot.facts, Budget(contextTokens), engine.estimator),
+            contextTokens = contextTokens,
+            compacting = compactingId != null && compactingId == s.chatId && !s.temporary,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChatUiState())
 
@@ -181,14 +213,14 @@ class ChatViewModel(
             val saved = settingsRepository.settings.first()
             val model = saved.modelPath?.let(modelStore::find) ?: modelStore.models.value.singleOrNull()
             val loaded = (engine.state.value as? EngineState.Ready)?.model ?: (engine.state.value as? EngineState.Loading)?.model
-            if (model != null && loaded?.path != model.path) engine.load(model, saved.useGpu)
+            if (model != null && loaded?.path != model.path) engine.load(model, saved.useGpu, saved.contextTokens)
         }
-        // Reload on the other processor when the GPU setting changes.
+        // Reload when the processor or the context size changes.
         viewModelScope.launch {
-            settingsRepository.settings.map { it.useGpu }.distinctUntilChanged().drop(1).collect { useGpu ->
+            settingsRepository.settings.map { it.useGpu to it.contextTokens }.distinctUntilChanged().drop(1).collect { (useGpu, tokens) ->
                 val model = state.value.model ?: return@collect
                 stop()
-                engine.load(model, useGpu)
+                engine.load(model, useGpu, tokens)
             }
         }
     }
@@ -200,6 +232,8 @@ class ChatViewModel(
         val history = current.messages.toTurns()
         error.value = null
         job = viewModelScope.launch {
+            // The user comes first: summarizing can wait.
+            compactJob?.cancelAndJoin()
             val s = session.value
             // The chat this reply belongs to, even if the user switches chats while it streams.
             val owner: Session
@@ -226,6 +260,7 @@ class ChatViewModel(
         val history = current.messages.subList(0, promptIndex).toTurns()
         error.value = null
         job = viewModelScope.launch {
+            compactJob?.cancelAndJoin()
             val s = session.value
             if (s.temporary) {
                 session.update { it.copy(temporaryMessages = it.temporaryMessages.filterNot { m -> m.id == last.id }) }
@@ -250,7 +285,26 @@ class ChatViewModel(
             val started = System.currentTimeMillis()
             fun elapsed() = System.currentTimeMillis() - started
             streaming.update { it?.copy(message = it.message.copy(model = ready.model.name)) }
-            engine.reply(history, prompt, ReplyOptions(thinking, samplingFor(ready.model.family, thinking))).collect { event ->
+            val options = ReplyOptions(thinking, samplingFor(ready.model.family, thinking))
+            val chatId = owner.chatId.takeUnless { owner.temporary }
+            val budget = Budget(ready.contextTokens)
+            var view = chatId?.let { ledger.view(it, history, prompt, budget, engine.estimator) }
+            if (chatId != null && view != null && view.droppedTurns > 0 && settings.value.autoCompact) {
+                // The chat no longer fits: summarize its older turns first rather than drop them.
+                compactingChatId.value = chatId
+                try {
+                    compactor.compact(chatId, settings.value.recentExchanges * 2, ready.contextTokens)
+                } finally {
+                    compactingChatId.value = null
+                }
+                view = ledger.view(chatId, history, prompt, budget, engine.estimator)
+            }
+            val request = if (view == null) {
+                engine.reply(history, prompt, options)
+            } else {
+                engine.reply(view.history, prompt, options.copy(systemInstruction = view.systemInstruction, promptContext = view.promptContext))
+            }
+            request.collect { event ->
                 streaming.update { s ->
                     s ?: return@update null
                     val m = s.message
@@ -259,11 +313,13 @@ class ChatViewModel(
                             is ReplyEvent.Thought -> m.copy(thought = m.thought.orEmpty() + event.text)
                             // The first words of the answer end the thinking.
                             is ReplyEvent.Text -> m.copy(text = m.text + event.text, thoughtMillis = m.thoughtMillis ?: m.thought?.let { elapsed() })
+                            is ReplyEvent.Usage -> m
                         },
                     )
                 }
             }
             streaming.update { s -> s?.copy(message = s.message.copy(thoughtMillis = s.message.thoughtMillis ?: s.message.thought?.let { elapsed() })) }
+            if (chatId != null) compactSoon = chatId
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
@@ -271,6 +327,46 @@ class ChatViewModel(
         } finally {
             // Save whatever was written, also when the user pressed Stop.
             withContext(NonCancellable) { finishReply(owner) }
+            compactSoon?.let { id ->
+                compactSoon = null
+                if (settings.value.autoCompact) compact(id, force = false)
+            }
+        }
+    }
+
+    /** A chat that just got a reply; checked for compaction once the reply is saved. */
+    private var compactSoon: Long? = null
+
+    /** Summarizes the current chat's older turns now. */
+    fun compactNow() {
+        val s = session.value
+        if (s.temporary || s.chatId == null || state.value.isGenerating) return
+        compact(s.chatId, force = true)
+    }
+
+    /**
+     * Summarizes [chatId]'s older turns in the background, if it fills more than three quarters of
+     * the window (or always when [force]d). A message sent meanwhile cancels it.
+     */
+    private fun compact(chatId: Long, force: Boolean) {
+        if (compactJob?.isActive == true) return
+        compactJob = viewModelScope.launch {
+            val ready = engine.state.value as? EngineState.Ready ?: return@launch
+            val budget = Budget(ready.contextTokens)
+            if (!force) {
+                val turns = repository.messages(chatId).first().map { Turn(it.role == "user", it.text) }
+                if (ledger.estimate(chatId, turns, budget, engine.estimator) <= budget.available * COMPACT_AT) return@launch
+            }
+            compactingChatId.value = chatId
+            try {
+                compactor.compact(chatId, settings.value.recentExchanges * 2, ready.contextTokens)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                if (force) error.value = "Couldn't summarize: ${t.message ?: t.javaClass.simpleName}"
+            } finally {
+                compactingChatId.value = null
+            }
         }
     }
 
@@ -322,7 +418,7 @@ class ChatViewModel(
         error.value = null
         viewModelScope.launch {
             settingsRepository.setModelPath(model.path)
-            engine.load(model, settings.value.useGpu)
+            engine.load(model, settings.value.useGpu, settings.value.contextTokens)
         }
     }
 
@@ -358,6 +454,7 @@ class ChatViewModel(
 
     fun deleteChat(id: Long) = viewModelScope.launch {
         if (streaming.value?.chatId == id) stop()
+        if (compactingChatId.value == id) compactJob?.cancelAndJoin()
         if (session.value.chatId == id) newChat()
         repository.deleteChat(id)
     }
@@ -379,6 +476,8 @@ class ChatViewModel(
         val title: String?,
     )
 
+    private data class LedgerParts(val settings: Settings, val snapshot: LedgerSnapshot, val compactingChatId: Long?)
+
     private data class ModelParts(
         val engine: EngineState,
         val models: List<LocalModel>,
@@ -399,5 +498,8 @@ class ChatViewModel(
     companion object {
         private const val STREAMING_ID = Long.MIN_VALUE
         private const val NO_MODEL = "Add a model to start chatting."
+
+        /** Background summarizing starts above this share of the window. */
+        private const val COMPACT_AT = 0.75
     }
 }

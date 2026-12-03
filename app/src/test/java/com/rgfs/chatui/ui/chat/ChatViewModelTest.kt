@@ -18,6 +18,10 @@ import com.rgfs.chatui.llm.ReplyOptions
 import com.rgfs.chatui.llm.Turn
 import com.rgfs.chatui.llm.samplingFor
 import com.rgfs.chatui.llm.ModelFamily
+import com.rgfs.chatui.llm.Sampling
+import com.rgfs.chatui.llm.TokenEstimator
+import com.rgfs.chatui.ledger.Compactor
+import com.rgfs.chatui.ledger.Ledger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,11 +49,13 @@ import org.junit.runner.RunWith
 /** Streams a thought, then "Hello", then waits for [gate] before " there.". */
 private class FakeEngine : LlmEngine {
     val model = LocalModel("/models/gemma-4-E2B-it.litertlm", "Gemma 4 E2B", 2_580_000_000)
-    override val state = MutableStateFlow<EngineState>(EngineState.Ready(model, Backend.Gpu, supportsThinking = true))
+    override val state = MutableStateFlow<EngineState>(EngineState.Ready(model, Backend.Gpu, supportsThinking = true, contextTokens = 4096))
+    override val estimator = TokenEstimator()
     val calls = mutableListOf<Triple<List<Turn>, String, ReplyOptions>>()
     var gate: CompletableDeferred<Unit>? = null
+    val completions = mutableListOf<String>()
 
-    override suspend fun load(model: LocalModel, preferGpu: Boolean) = Unit
+    override suspend fun load(model: LocalModel, preferGpu: Boolean, contextTokens: Int) = Unit
     override suspend fun unload() = Unit
 
     override fun reply(history: List<Turn>, prompt: String, options: ReplyOptions): Flow<ReplyEvent> = flow {
@@ -58,6 +64,13 @@ private class FakeEngine : LlmEngine {
         emit(ReplyEvent.Text("Hello"))
         gate?.await()
         emit(ReplyEvent.Text(" there."))
+    }
+
+    /** Summaries cite the first turn of whatever block they're asked about. */
+    override suspend fun complete(system: String, prompt: String, maxOutputTokens: Int, sampling: Sampling?): String {
+        completions += prompt
+        val first = Regex("""Turns (\d+)""").find(prompt)!!.groupValues[1]
+        return "SUMMARY\n- The user asked about aqueducts [t$first]\nFACTS\n"
     }
 }
 
@@ -78,7 +91,10 @@ class ChatViewModelTest {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         repo = ChatRepository(db.chatDao())
         engine = FakeEngine()
-        vm = ChatViewModel(repo, engine, ModelStore(context), SettingsRepository(context))
+        vm = ChatViewModel(
+            repo, engine, ModelStore(context), SettingsRepository(context),
+            Ledger(db.ledgerDao()), Compactor(db.ledgerDao(), engine),
+        )
         // Keep the state flow running, as the screen does.
         collector = scope.launch { vm.state.collect {} }
     }
@@ -91,10 +107,10 @@ class ChatViewModelTest {
     }
 
     private fun waitFor(condition: (ChatUiState) -> Boolean): ChatUiState =
-        runBlocking { withTimeout(5_000) { vm.state.first(condition) } }
+        runBlocking { withTimeout(10_000) { vm.state.first(condition) } }
 
     private fun savedMessages(chatId: Long, count: Int): List<MessageEntity> =
-        runBlocking { withTimeout(5_000) { repo.messages(chatId).first { it.size == count } } }
+        runBlocking { withTimeout(10_000) { repo.messages(chatId).first { it.size == count } } }
 
     @Test
     fun send_streamsAndSavesTheReplyWithItsThinking() {
@@ -145,7 +161,7 @@ class ChatViewModelTest {
         savedMessages(chatId, 2)
         waitFor { it.messages.size == 2 && !it.isGenerating }
         vm.regenerate()
-        runBlocking { withTimeout(5_000) { while (engine.calls.size < 2) kotlinx.coroutines.delay(10) } }
+        runBlocking { withTimeout(10_000) { while (engine.calls.size < 2) kotlinx.coroutines.delay(10) } }
         val saved = savedMessages(chatId, 2)
 
         assertEquals(listOf("user", "assistant"), saved.map { it.role })
@@ -171,5 +187,35 @@ class ChatViewModelTest {
         engine.gate!!.complete(Unit)
         assertEquals("Hello there.", savedMessages(first, 2)[1].text)
         assertFalse(waitFor { it.generatingChatId == null }.busyElsewhere)
+    }
+
+    @Test
+    fun compactNow_summarizesOldTurns_andTheNextReplySeesTheSummaryAndRecall() {
+        val chatId = runBlocking {
+            val id = repo.createChat("Aqueducts")
+            for (i in 1..5) {
+                repo.addMessage(id, "user", if (i == 1) "Tell me about Roman aqueducts." else "Question $i about something else entirely.")
+                repo.addMessage(id, "assistant", "Answer $i.")
+            }
+            id
+        }
+        waitFor { it.canSend }
+        vm.openChat(chatId)
+        waitFor { it.currentChatId == chatId && it.messages.size == 10 }
+        vm.compactNow()
+
+        val compacted = waitFor { it.ledger.episodes.isNotEmpty() && !it.compacting }
+        val episode = compacted.ledger.episodes.single()
+        assertEquals(1..4, episode.fromTurn..episode.toTurn)
+        assertFalse(episode.extractive)
+        assertNotNull(compacted.summarizedUpTo)
+
+        vm.send("What about aqueducts outside Rome?")
+        savedMessages(chatId, 12)
+        val (history, _, options) = engine.calls.last()
+        // Turns 1-4 are summarized; the last three exchanges stay word for word.
+        assertEquals(6, history.size)
+        assertTrue(options.systemInstruction!!.contains("The user asked about aqueducts"))
+        assertTrue(options.promptContext!!.contains("Tell me about Roman aqueducts."))
     }
 }

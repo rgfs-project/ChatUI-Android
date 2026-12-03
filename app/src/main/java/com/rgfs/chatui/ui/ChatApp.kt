@@ -46,7 +46,7 @@ private const val ROUTE_SETTINGS = "settings"
 val AppViewModelFactory = viewModelFactory {
     initializer {
         val app = this[APPLICATION_KEY] as ChatApplication
-        ChatViewModel(app.chatRepository, app.llmEngine, app.modelStore, app.settingsRepository)
+        ChatViewModel(app.chatRepository, app.llmEngine, app.modelStore, app.settingsRepository, app.ledger, app.compactor)
     }
     initializer {
         val app = this[APPLICATION_KEY] as ChatApplication

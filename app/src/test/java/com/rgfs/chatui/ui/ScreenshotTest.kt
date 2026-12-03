@@ -48,7 +48,7 @@ import org.robolectric.annotation.GraphicsMode
 class ScreenshotTest {
     @get:Rule val compose = createComposeRule()
 
-    private val ready = EngineState.Ready(LocalModel("/models/gemma-4-E2B-it.litertlm", "Gemma 4 E2B", 2_580_000_000), Backend.Gpu, supportsThinking = true)
+    private val ready = EngineState.Ready(LocalModel("/models/gemma-4-E2B-it.litertlm", "Gemma 4 E2B", 2_580_000_000), Backend.Gpu, supportsThinking = true, contextTokens = 4096)
 
     private val conversation = ChatUiState(
         engine = ready,

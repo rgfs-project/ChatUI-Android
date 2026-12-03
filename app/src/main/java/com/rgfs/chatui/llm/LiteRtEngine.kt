@@ -1,5 +1,6 @@
 package com.rgfs.chatui.llm
 
+import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
@@ -27,17 +28,17 @@ import com.google.ai.edge.litertlm.Backend as LiteRtBackend
  * phones without a usable GPU driver fall back to the CPU.
  *
  * A LiteRT-LM conversation keeps its KV cache between turns, so the open conversation is reused when
- * the next reply continues the same history; anything else (another chat, Regenerate, trimmed
- * history, Stop) starts a fresh conversation from the saved turns.
+ * the next reply continues the same history under the same system instruction; anything else
+ * (another chat, Regenerate, a new summary, Stop) starts a fresh conversation from the saved turns.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class LiteRtEngine(
-    private val cacheDir: File,
-    /** The context window. Phones run small ones for speed and memory, see PLAN.md. */
-    private val contextTokens: Int = DEFAULT_CONTEXT_TOKENS,
-) : LlmEngine {
+class LiteRtEngine(private val cacheDir: File) : LlmEngine {
     private val _state = MutableStateFlow<EngineState>(EngineState.NoModel)
     override val state: StateFlow<EngineState> = _state.asStateFlow()
+    override val estimator = TokenEstimator()
+
+    /** The context window. Phones run small ones for speed and memory, see PLAN.md. */
+    private var contextTokens = LlmEngine.DEFAULT_CONTEXT_TOKENS
 
     /** Native calls run one at a time on their own thread. */
     private val native = Dispatchers.IO.limitedParallelism(1)
@@ -46,23 +47,30 @@ class LiteRtEngine(
     private var conversation: Conversation? = null
     private var conversationKey: ConversationKey? = null
 
-    private data class ConversationKey(val history: List<Turn>, val sampling: Sampling?)
+    private data class ConversationKey(val system: String?, val history: List<Turn>, val sampling: Sampling?)
 
-    override suspend fun load(model: LocalModel, preferGpu: Boolean) = withContext(native) {
+    override suspend fun load(model: LocalModel, preferGpu: Boolean, contextTokens: Int) = withContext(native) {
         closeAll()
+        estimator.reset()
         _state.value = EngineState.Loading(model)
         if (!File(model.path).canRead()) {
             _state.value = EngineState.Failed(model, "The model file is missing. Add it again from the model menu.")
             return@withContext
         }
+        var modelLimit = 0
         val supportsThinking = try {
-            ModelInfo.from(model.path).use { (it as? ModelInfo.Llm)?.supportsThinking() == true }
+            ModelInfo.from(model.path).use { info ->
+                val llm = info as? ModelInfo.Llm
+                modelLimit = llm?.let { runCatching { it.maxContextTokens() }.getOrNull() } ?: 0
+                llm?.supportsThinking() == true
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
             _state.value = EngineState.Failed(model, "This file isn't a LiteRT-LM model (${t.message ?: t.javaClass.simpleName}).")
             return@withContext
         }
+        this@LiteRtEngine.contextTokens = if (modelLimit > 0) minOf(contextTokens, modelLimit) else contextTokens
         var lastError: Throwable? = null
         for (backend in if (preferGpu) listOf(Backend.Gpu, Backend.Cpu) else listOf(Backend.Cpu)) {
             try {
@@ -70,14 +78,14 @@ class LiteRtEngine(
                     EngineConfig(
                         modelPath = model.path,
                         backend = if (backend == Backend.Gpu) LiteRtBackend.GPU() else LiteRtBackend.CPU(),
-                        maxNumTokens = contextTokens,
+                        maxNumTokens = this@LiteRtEngine.contextTokens,
                         // Compiled GPU programs are cached here, which makes the next load faster.
                         cacheDir = cacheDir.path,
                     ),
                 )
                 candidate.initialize()
                 engine = candidate
-                _state.value = EngineState.Ready(model, backend, supportsThinking)
+                _state.value = EngineState.Ready(model, backend, supportsThinking, this@LiteRtEngine.contextTokens)
                 return@withContext
             } catch (e: CancellationException) {
                 throw e
@@ -96,17 +104,27 @@ class LiteRtEngine(
 
     override fun reply(history: List<Turn>, prompt: String, options: ReplyOptions): Flow<ReplyEvent> = flow {
         val ready = _state.value as? EngineState.Ready ?: error("No model is loaded.")
-        val trimmed = ContextTrimmer.trim(history, prompt, budgetTokens = contextTokens - REPLY_RESERVE_TOKENS)
-        val open = conversationFor(trimmed.history, options.sampling)
+        val system = options.systemInstruction?.takeIf { it.isNotBlank() }
+        val context = options.promptContext?.takeIf { it.isNotBlank() }
+        // The ledger already fitted the chat into the window; this is the safety net.
+        val budget = contextTokens - LlmEngine.REPLY_RESERVE_TOKENS -
+            estimator.estimate(system.orEmpty()) - estimator.estimate(context.orEmpty())
+        val trimmed = ContextTrimmer.trim(history, prompt, budgetTokens = budget.coerceAtLeast(MIN_BUDGET_TOKENS), estimator = estimator)
+        val open = conversationFor(system, trimmed.history, options.sampling)
+        val sent = if (context != null) "$context\n\n${trimmed.prompt}" else trimmed.prompt
         val answer = StringBuilder()
+        var thought = false
         var finished = false
         try {
             open.sendMessageAsync(
-                trimmed.prompt,
+                sent,
                 repetitionPenaltyConfig = options.sampling?.presencePenalty?.let { RepetitionPenaltyConfig(presencePenalty = it) },
                 thinkingConfig = if (ready.supportsThinking) ThinkingConfig(enableThinking = options.thinking) else null,
             ).collect { message ->
-                message.channels[THOUGHT_CHANNEL]?.takeIf { it.isNotEmpty() }?.let { emit(ReplyEvent.Thought(it)) }
+                message.channels[THOUGHT_CHANNEL]?.takeIf { it.isNotEmpty() }?.let {
+                    thought = true
+                    emit(ReplyEvent.Thought(it))
+                }
                 val text = message.toString()
                 if (text.isNotEmpty()) {
                     answer.append(text)
@@ -114,10 +132,21 @@ class LiteRtEngine(
                 }
             }
             finished = true
+            val tokens = runCatching { open.getTokenCount() }.getOrDefault(0)
+            if (tokens > 0) {
+                // Reasoning tokens would skew the ratio, so only plain replies calibrate.
+                if (!thought) {
+                    val chars = system.orEmpty().length + trimmed.history.sumOf { it.text.length } + sent.length + answer.length
+                    val turns = trimmed.history.size + 2
+                    estimator.calibrate(chars, tokens - turns * ContextTrimmer.TURN_OVERHEAD_TOKENS)
+                }
+                emit(ReplyEvent.Usage(tokens))
+            }
         } finally {
             if (finished) {
                 // The conversation now holds this exchange; the next reply can continue from it.
                 conversationKey = ConversationKey(
+                    system,
                     trimmed.history + Turn(fromUser = true, trimmed.prompt) + Turn(fromUser = false, answer.toString()),
                     options.sampling,
                 )
@@ -129,13 +158,41 @@ class LiteRtEngine(
         }
     }.flowOn(native)
 
-    private fun conversationFor(history: List<Turn>, sampling: Sampling?): Conversation {
-        val key = ConversationKey(history, sampling)
+    override suspend fun complete(system: String, prompt: String, maxOutputTokens: Int, sampling: Sampling?): String = withContext(native) {
+        val ready = _state.value as? EngineState.Ready ?: error("No model is loaded.")
+        val loaded = engine ?: error("No model is loaded.")
+        // One conversation at a time: the chat's own is rebuilt for its next reply.
+        closeConversation()
+        val oneShot = loaded.createConversation(
+            ConversationConfig(
+                systemInstruction = Contents.of(system),
+                samplerConfig = sampling?.let { SamplerConfig(topK = it.topK, topP = it.topP, temperature = it.temperature) },
+                maxOutputToken = maxOutputTokens,
+            ),
+        )
+        val answer = StringBuilder()
+        var finished = false
+        try {
+            oneShot.sendMessageAsync(
+                prompt,
+                thinkingConfig = if (ready.supportsThinking) ThinkingConfig(enableThinking = false) else null,
+            ).collect { answer.append(it.toString()) }
+            finished = true
+        } finally {
+            if (!finished) runCatching { oneShot.cancelProcess() }
+            runCatching { oneShot.close() }
+        }
+        answer.toString()
+    }
+
+    private fun conversationFor(system: String?, history: List<Turn>, sampling: Sampling?): Conversation {
+        val key = ConversationKey(system, history, sampling)
         conversation?.let { if (key == conversationKey && it.isAlive) return it }
         closeConversation()
         val loaded = engine ?: error("No model is loaded.")
         return loaded.createConversation(
             ConversationConfig(
+                systemInstruction = system?.let { Contents.of(it) },
                 initialMessages = history.map { if (it.fromUser) Message.user(it.text) else Message.model(it.text) },
                 samplerConfig = sampling?.let { SamplerConfig(topK = it.topK, topP = it.topP, temperature = it.temperature) },
             ),
@@ -158,10 +215,7 @@ class LiteRtEngine(
     }
 
     companion object {
-        const val DEFAULT_CONTEXT_TOKENS = 4096
-
-        /** Room kept free for the reply (thinking included). */
-        const val REPLY_RESERVE_TOKENS = 1024
+        private const val MIN_BUDGET_TOKENS = 256
 
         /** LiteRT-LM streams reasoning in this channel, separate from the answer. */
         private const val THOUGHT_CHANNEL = "thought"

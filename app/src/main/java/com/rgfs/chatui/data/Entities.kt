@@ -90,3 +90,52 @@ data class SearchHit(
     val title: String,
     val snippet: String?,
 )
+
+/**
+ * One block of old turns, summarized once when it left the recent window (Ledger L2). Never edited:
+ * a chapter replaces old episodes by pointing them at itself with [supersededBy]; the episodes stay.
+ */
+@Entity(
+    tableName = "episodes",
+    foreignKeys = [ForeignKey(entity = ChatEntity::class, parentColumns = ["id"], childColumns = ["chatId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("chatId")],
+)
+data class EpisodeEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val chatId: Long,
+    /** Turn numbers (1-based message positions in the chat), inclusive. */
+    val fromTurn: Int,
+    val toTurn: Int,
+    /** The same range as message ids, which never shift. */
+    val fromMessageId: Long,
+    val toMessageId: Long,
+    /** When the first turn of the block was written. */
+    val startedAt: Long,
+    val summary: String,
+    /** Picked sentences instead of a model-written summary (the fallback). */
+    val extractive: Boolean = false,
+    /** A chapter: written from the raw turns of several old episodes. */
+    val chapter: Boolean = false,
+    /** The chapter that now covers this episode, if any. */
+    val supersededBy: Long? = null,
+    val createdAt: Long,
+)
+
+/** One line of the fact sheet (Ledger L1), with the turn it came from. */
+@Entity(
+    tableName = "facts",
+    foreignKeys = [ForeignKey(entity = ChatEntity::class, parentColumns = ["id"], childColumns = ["chatId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("chatId")],
+)
+data class FactEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val chatId: Long,
+    /** "fact", "decision", "preference" or "question". */
+    val type: String,
+    /** What the fact is about, lowercased; a newer fact on the same subject supersedes this one. */
+    val subject: String,
+    val text: String,
+    val sourceTurn: Int,
+    val supersededBy: Long? = null,
+    val createdAt: Long,
+)

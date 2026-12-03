@@ -1,35 +1,36 @@
 package com.rgfs.chatui.llm
 
 /**
- * Fast-path context trimming, used until Ledger compaction (step 4) exists. Phone models run with a
- * small context window, so before each reply the history is cut to fit:
+ * The last line of defence when a chat doesn't fit the context window, after Ledger compaction
+ * (see the ledger package) has done what it can, and the only one in temporary chats:
  *
  * 1. The oldest turns are dropped, a user turn and its reply together, until the rest fits.
  * 2. As a last resort, the new prompt itself is cut from the middle.
  *
  * Tool results (step 5) will be stubbed before any turn is dropped.
  *
- * Token counts are estimated at four characters per token, which overestimates for English and
- * keeps a safety margin for other languages.
+ * Token counts come from a [TokenEstimator].
  */
 object ContextTrimmer {
-    const val CHARS_PER_TOKEN = 4
-
     data class Result(val history: List<Turn>, val prompt: String, val droppedTurns: Int)
-
-    fun estimateTokens(text: String): Int = (text.length + CHARS_PER_TOKEN - 1) / CHARS_PER_TOKEN
 
     /**
      * Fits [history] and [prompt] into [budgetTokens]: the context window minus the room kept for
      * the reply. [overheadTokens] covers the chat template's tokens per turn.
      */
-    fun trim(history: List<Turn>, prompt: String, budgetTokens: Int, overheadTokens: Int = 8): Result {
-        fun cost(turn: Turn) = estimateTokens(turn.text) + overheadTokens
+    fun trim(
+        history: List<Turn>,
+        prompt: String,
+        budgetTokens: Int,
+        estimator: TokenEstimator = TokenEstimator(),
+        overheadTokens: Int = TURN_OVERHEAD_TOKENS,
+    ): Result {
+        fun cost(turn: Turn) = estimator.estimate(turn.text) + overheadTokens
 
-        val promptTokens = estimateTokens(prompt) + overheadTokens
+        val promptTokens = estimator.estimate(prompt) + overheadTokens
         if (promptTokens >= budgetTokens) {
             // Even the prompt alone doesn't fit: keep its start and end, which usually hold the question.
-            val keepChars = ((budgetTokens - overheadTokens).coerceAtLeast(16)) * CHARS_PER_TOKEN - TRUNCATION_MARK.length
+            val keepChars = (((budgetTokens - overheadTokens).coerceAtLeast(16)) * estimator.charsPerToken).toInt() - TRUNCATION_MARK.length
             val head = prompt.take(keepChars / 2)
             val tail = prompt.takeLast(keepChars - head.length)
             return Result(emptyList(), head + TRUNCATION_MARK + tail, history.size)
@@ -52,6 +53,9 @@ object ContextTrimmer {
         }
         return Result(history.subList(start, history.size), prompt, start)
     }
+
+    /** The chat template's tokens around each turn. */
+    const val TURN_OVERHEAD_TOKENS = 8
 
     private const val TRUNCATION_MARK = "\n[…]\n"
 }

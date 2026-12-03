@@ -22,7 +22,7 @@ class ContextTrimmerTest {
         val long = "x".repeat(400) // 100 tokens
         val history = listOf(user(long), model(long), user(long), model(long), user("short"), model("short"))
         // Room for the prompt and the last two exchanges, not the first.
-        val result = ContextTrimmer.trim(history, "next", budgetTokens = 260)
+        val result = ContextTrimmer.trim(history, "next", budgetTokens = 260, estimator = TokenEstimator(4f))
         assertEquals(history.drop(2), result.history)
         assertEquals(2, result.droppedTurns)
         assertTrue(result.history.first().fromUser)
@@ -42,6 +42,6 @@ class ContextTrimmerTest {
         assertTrue(result.history.isEmpty())
         assertTrue(result.prompt.startsWith("START"))
         assertTrue(result.prompt.endsWith("END?"))
-        assertTrue(ContextTrimmer.estimateTokens(result.prompt) <= 200)
+        assertTrue(TokenEstimator().estimate(result.prompt) <= 200)
     }
 }

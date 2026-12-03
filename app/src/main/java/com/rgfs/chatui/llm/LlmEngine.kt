@@ -13,6 +13,9 @@ sealed interface ReplyEvent {
 
     /** A piece of the answer itself. */
     data class Text(val text: String) : ReplyEvent
+
+    /** Sent last: how many tokens the conversation now holds, out of the context window. */
+    data class Usage(val tokens: Int) : ReplyEvent
 }
 
 /** Which processor runs the model. */
@@ -31,6 +34,8 @@ sealed interface EngineState {
         val backend: Backend,
         /** The model was trained to reason before answering and accepts a thinking switch. */
         val supportsThinking: Boolean,
+        /** The context window it was loaded with, in tokens. */
+        val contextTokens: Int,
     ) : EngineState
     data class Failed(val model: LocalModel, val reason: String) : EngineState
 }
@@ -42,8 +47,14 @@ sealed interface EngineState {
 interface LlmEngine {
     val state: StateFlow<EngineState>
 
-    /** Loads [model], replacing any loaded model. Tries the GPU first when [preferGpu] is set. */
-    suspend fun load(model: LocalModel, preferGpu: Boolean)
+    /** Token counts for the loaded model, calibrated as replies are written. */
+    val estimator: TokenEstimator
+
+    /**
+     * Loads [model], replacing any loaded model. Tries the GPU first when [preferGpu] is set. The
+     * context window is [contextTokens], or the model's own limit if that is smaller.
+     */
+    suspend fun load(model: LocalModel, preferGpu: Boolean, contextTokens: Int = DEFAULT_CONTEXT_TOKENS)
 
     /** Frees the loaded model. */
     suspend fun unload()
@@ -53,9 +64,29 @@ interface LlmEngine {
      * model. Throws if no model is ready.
      */
     fun reply(history: List<Turn>, prompt: String, options: ReplyOptions): Flow<ReplyEvent>
+
+    /**
+     * Writes one answer to [prompt] outside any chat, for housekeeping such as summaries. Doesn't
+     * think. Cancelling stops the model.
+     */
+    suspend fun complete(system: String, prompt: String, maxOutputTokens: Int, sampling: Sampling? = null): String
+
+    companion object {
+        const val DEFAULT_CONTEXT_TOKENS = 4096
+
+        /** Room kept free for the reply (thinking included). */
+        const val REPLY_RESERVE_TOKENS = 1024
+    }
 }
 
 data class ReplyOptions(
     val thinking: Boolean,
     val sampling: Sampling?,
+    /** Standing context before the history: the chat's facts and summaries of older turns. */
+    val systemInstruction: String? = null,
+    /**
+     * Text put before this prompt only (older messages recalled for it). The model sees it, but
+     * the next reply's [history] holds the plain prompt.
+     */
+    val promptContext: String? = null,
 )
