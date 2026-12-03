@@ -1,6 +1,8 @@
 package com.rgfs.chatui.ui.online
 
-import com.rgfs.chatui.ui.settings.CenteredTopBar
+import com.rgfs.chatui.ui.settings.SettingsTopBar
+import com.rgfs.chatui.ui.settings.settingsCardColor
+import com.rgfs.chatui.ui.settings.settingsPageColor
 import com.rgfs.chatui.util.Failures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -266,11 +268,12 @@ fun CatalogContent(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DownloadScaffold(title: Int, onBack: () -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
+        containerColor = settingsPageColor(),
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            CenteredTopBar(stringResource(title), onBack, scrollBehavior)
+            SettingsTopBar(stringResource(title), onBack, scrollBehavior)
         },
     ) { padding ->
         LazyColumn(
@@ -295,7 +298,7 @@ private fun OfferCard(
     onCancel: (Download) -> Unit,
     onDismiss: (Download) -> Unit,
 ) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer), shape = MaterialTheme.shapes.large) {
+    Card(colors = CardDefaults.cardColors(containerColor = settingsCardColor()), shape = MaterialTheme.shapes.large) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

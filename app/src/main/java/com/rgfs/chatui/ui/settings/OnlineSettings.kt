@@ -58,7 +58,6 @@ internal fun LazyListScope.onlineSection(state: OnlineState, actions: OnlineActi
             title = stringResource(R.string.claude),
             icon = R.drawable.ic_key,
             value = stringResource(if (state.hasClaudeKey) R.string.key_added else R.string.not_set),
-            chevron = true,
             onClick = actions.editClaude,
         )
         SettingRow(
@@ -70,11 +69,10 @@ internal fun LazyListScope.onlineSection(state: OnlineState, actions: OnlineActi
                 else -> state.serverUrl
             },
             valueColor = if (!state.serverUrl.isNullOrBlank() && state.serverError != null) MaterialTheme.colorScheme.error else Color.Unspecified,
-            chevron = true,
             onClick = actions.editServer,
         )
-        SettingRow(stringResource(R.string.get_models), R.drawable.ic_download, chevron = true, onClick = actions.openModels)
-        SettingRow(stringResource(R.string.get_libraries), R.drawable.ic_menu_book, chevron = true, onClick = actions.openLibraries)
+        SettingRow(stringResource(R.string.get_models), R.drawable.ic_download, onClick = actions.openModels)
+        SettingRow(stringResource(R.string.get_libraries), R.drawable.ic_menu_book, onClick = actions.openLibraries)
         SwitchRow(stringResource(R.string.wifi_only), R.drawable.ic_wifi, state.wifiOnly, actions.setWifiOnly)
     }
 }

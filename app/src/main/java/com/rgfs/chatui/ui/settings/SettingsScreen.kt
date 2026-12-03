@@ -4,7 +4,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -70,6 +70,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -184,7 +185,7 @@ fun SettingsScreen(
     val pickLibrary = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::addLibrary)
     }
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var confirmDeleteAll by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val version = remember {
@@ -200,9 +201,10 @@ fun SettingsScreen(
         }
     }
     Scaffold(
+        containerColor = settingsPageColor(),
         snackbarHost = { SnackbarHost(snackbar) },
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = { CenteredTopBar(stringResource(R.string.settings), onBack, scrollBehavior) },
+        topBar = { SettingsTopBar(stringResource(R.string.settings), onBack, scrollBehavior) },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 720.dp),
@@ -237,7 +239,7 @@ fun SettingsScreen(
             group("model", R.string.settings_model) {
                 SwitchRow(stringResource(R.string.use_gpu), R.drawable.ic_memory, settings.useGpu, { viewModel.setUseGpu(it) })
                 SwitchRow(stringResource(R.string.use_tools), R.drawable.ic_build, settings.useTools, { viewModel.setUseTools(it) })
-                SettingRow(stringResource(R.string.benchmark), R.drawable.ic_speed, chevron = true, onClick = onOpenBenchmark)
+                SettingRow(stringResource(R.string.benchmark), R.drawable.ic_speed, onClick = onOpenBenchmark)
             }
 
             group("longChats", R.string.settings_long_chats) {
@@ -281,8 +283,8 @@ fun SettingsScreen(
             }
 
             group("chats", R.string.settings_chats) {
-                SettingRow(stringResource(R.string.memory), R.drawable.ic_bookmark_add, chevron = true, onClick = onOpenMemory)
-                SettingRow(stringResource(R.string.files), R.drawable.ic_folder_open, chevron = true, onClick = onOpenFiles)
+                SettingRow(stringResource(R.string.memory), R.drawable.ic_bookmark_add, onClick = onOpenMemory)
+                SettingRow(stringResource(R.string.files), R.drawable.ic_folder_open, onClick = onOpenFiles)
                 SettingRow(
                     stringResource(R.string.delete_all_chats),
                     R.drawable.ic_delete_forever,
@@ -369,7 +371,7 @@ private fun LibraryRow(file: ZimEntity, onOpen: () -> Unit, onEnabledChange: (Bo
             onValueChange = onEnabledChange,
         ),
     ) {
-        Switch(checked = file.enabled && file.hasFullText, onCheckedChange = null, enabled = file.hasFullText)
+        SettingSwitch(file.enabled && file.hasFullText, file.hasFullText)
         Box {
             IconButton(onClick = { menu = true }) {
                 Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
@@ -386,29 +388,33 @@ private fun LibraryRow(file: ZimEntity, onOpen: () -> Unit, onEnabledChange: (Bo
     }
 }
 
-/** A centred title between round buttons, as on the chat screen. */
+/**
+ * The phone's own Settings top bar: a round back button and a large title on the left that
+ * shrinks into the bar as the page scrolls.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CenteredTopBar(
+internal fun SettingsTopBar(
     title: String,
     onBack: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    CenterAlignedTopAppBar(
-        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+    val page = settingsPageColor()
+    LargeTopAppBar(
+        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = {
             FilledTonalIconButton(
                 onClick = onBack,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                modifier = Modifier.padding(start = 8.dp),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = settingsCardColor()),
+                modifier = Modifier.padding(start = 8.dp, end = 8.dp),
             ) {
                 Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
             }
         },
         actions = actions,
         scrollBehavior = scrollBehavior,
-        colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = page, scrolledContainerColor = page),
     )
 }
 
@@ -416,7 +422,7 @@ internal fun CenteredTopBar(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun segmentColors() = ListItemDefaults.colors(
-    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    containerColor = settingsCardColor(),
     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
 )
 

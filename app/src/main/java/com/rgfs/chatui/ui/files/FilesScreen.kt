@@ -1,6 +1,8 @@
 package com.rgfs.chatui.ui.files
 
-import com.rgfs.chatui.ui.settings.CenteredTopBar
+import com.rgfs.chatui.ui.settings.SettingsTopBar
+import com.rgfs.chatui.ui.settings.settingsCardColor
+import com.rgfs.chatui.ui.settings.settingsPageColor
 import androidx.compose.material3.SnackbarHost
 import com.rgfs.chatui.ui.components.rememberMessageSnackbar
 import com.rgfs.chatui.util.Failures
@@ -90,16 +92,17 @@ fun FilesContent(
     error: String? = null,
     onErrorShown: () -> Unit = {},
 ) {
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var open by remember { mutableStateOf<AttachmentEntity?>(null) }
     var confirmDelete by remember { mutableStateOf<AttachmentEntity?>(null) }
     val context = LocalContext.current
     val snackbar = rememberMessageSnackbar(error, onErrorShown)
     Scaffold(
+        containerColor = settingsPageColor(),
         snackbarHost = { SnackbarHost(snackbar) },
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            CenteredTopBar(stringResource(R.string.files), onBack, scrollBehavior)
+            SettingsTopBar(stringResource(R.string.files), onBack, scrollBehavior)
         },
     ) { padding ->
         LazyColumn(

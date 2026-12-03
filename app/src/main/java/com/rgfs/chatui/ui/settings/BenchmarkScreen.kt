@@ -116,11 +116,12 @@ fun BenchmarkContent(
     onRun: () -> Unit,
     onClear: () -> Unit,
 ) {
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
+        containerColor = settingsPageColor(),
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            CenteredTopBar(stringResource(R.string.benchmark), onBack, scrollBehavior, actions = {
+            SettingsTopBar(stringResource(R.string.benchmark), onBack, scrollBehavior, actions = {
                     if (results.isNotEmpty() && !running) {
                         IconButton(onClick = onClear) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.benchmark_clear)) }
                     }
@@ -134,7 +135,7 @@ fun BenchmarkContent(
         ) {
             item(key = "run") {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    colors = CardDefaults.cardColors(containerColor = settingsCardColor()),
                     shape = MaterialTheme.shapes.extraLarge,
                 ) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -179,7 +180,7 @@ fun BenchmarkContent(
 @Composable
 private fun ResultCard(result: BenchmarkResult) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = settingsCardColor()),
         shape = MaterialTheme.shapes.large,
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
