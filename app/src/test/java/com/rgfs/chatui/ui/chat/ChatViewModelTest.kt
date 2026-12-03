@@ -1,0 +1,175 @@
+package com.rgfs.chatui.ui.chat
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.rgfs.chatui.data.AppDatabase
+import com.rgfs.chatui.data.ChatRepository
+import com.rgfs.chatui.data.MessageEntity
+import com.rgfs.chatui.data.SettingsRepository
+import com.rgfs.chatui.llm.Backend
+import com.rgfs.chatui.llm.EngineState
+import com.rgfs.chatui.llm.LlmEngine
+import com.rgfs.chatui.llm.LocalModel
+import com.rgfs.chatui.llm.ModelStore
+import com.rgfs.chatui.llm.ReplyEvent
+import com.rgfs.chatui.llm.ReplyOptions
+import com.rgfs.chatui.llm.Turn
+import com.rgfs.chatui.llm.samplingFor
+import com.rgfs.chatui.llm.ModelFamily
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Streams a thought, then "Hello", then waits for [gate] before " there.". */
+private class FakeEngine : LlmEngine {
+    val model = LocalModel("/models/gemma-4-E2B-it.litertlm", "Gemma 4 E2B", 2_580_000_000)
+    override val state = MutableStateFlow<EngineState>(EngineState.Ready(model, Backend.Gpu, supportsThinking = true))
+    val calls = mutableListOf<Triple<List<Turn>, String, ReplyOptions>>()
+    var gate: CompletableDeferred<Unit>? = null
+
+    override suspend fun load(model: LocalModel, preferGpu: Boolean) = Unit
+    override suspend fun unload() = Unit
+
+    override fun reply(history: List<Turn>, prompt: String, options: ReplyOptions): Flow<ReplyEvent> = flow {
+        calls += Triple(history, prompt, options)
+        emit(ReplyEvent.Thought("Let me think."))
+        emit(ReplyEvent.Text("Hello"))
+        gate?.await()
+        emit(ReplyEvent.Text(" there."))
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+class ChatViewModelTest {
+    private lateinit var db: AppDatabase
+    private lateinit var repo: ChatRepository
+    private lateinit var engine: FakeEngine
+    private lateinit var vm: ChatViewModel
+    private lateinit var collector: Job
+    private val scope = CoroutineScope(Dispatchers.Default)
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        repo = ChatRepository(db.chatDao())
+        engine = FakeEngine()
+        vm = ChatViewModel(repo, engine, ModelStore(context), SettingsRepository(context))
+        // Keep the state flow running, as the screen does.
+        collector = scope.launch { vm.state.collect {} }
+    }
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+        db.close()
+        Dispatchers.resetMain()
+    }
+
+    private fun waitFor(condition: (ChatUiState) -> Boolean): ChatUiState =
+        runBlocking { withTimeout(5_000) { vm.state.first(condition) } }
+
+    private fun savedMessages(chatId: Long, count: Int): List<MessageEntity> =
+        runBlocking { withTimeout(5_000) { repo.messages(chatId).first { it.size == count } } }
+
+    @Test
+    fun send_streamsAndSavesTheReplyWithItsThinking() {
+        waitFor { it.canSend }
+        vm.send("Who built the first Roman aqueduct?")
+        val chatId = waitFor { it.currentChatId != null }.currentChatId!!
+        val saved = savedMessages(chatId, 2)
+
+        assertEquals("Hello there.", saved[1].text)
+        assertEquals("Let me think.", saved[1].reasoning)
+        assertNotNull(saved[1].reasoningMs)
+        assertEquals("Gemma 4 E2B", saved[1].model)
+        val (history, prompt, options) = engine.calls.single()
+        assertTrue(history.isEmpty())
+        assertEquals("Who built the first Roman aqueduct?", prompt)
+        assertEquals(samplingFor(ModelFamily.Gemma, options.thinking), options.sampling)
+    }
+
+    @Test
+    fun followUp_sendsTheEarlierTurns_withoutThinking() {
+        waitFor { it.canSend }
+        vm.send("First")
+        val chatId = waitFor { it.currentChatId != null }.currentChatId!!
+        savedMessages(chatId, 2)
+        waitFor { it.messages.size == 2 && !it.isGenerating }
+        vm.send("Second")
+        savedMessages(chatId, 4)
+
+        assertEquals(listOf(Turn(true, "First"), Turn(false, "Hello there.")), engine.calls[1].first)
+    }
+
+    @Test
+    fun stop_keepsWhatWasWritten() {
+        engine.gate = CompletableDeferred()
+        waitFor { it.canSend }
+        vm.send("Tell me a story")
+        waitFor { it.messages.lastOrNull()?.text == "Hello" }
+        vm.stop()
+        val chatId = vm.state.value.currentChatId!!
+        assertEquals("Hello", savedMessages(chatId, 2)[1].text)
+    }
+
+    @Test
+    fun regenerate_replacesTheLastReply_withTheSameQuestion() {
+        waitFor { it.canSend }
+        vm.send("Question")
+        val chatId = waitFor { it.currentChatId != null }.currentChatId!!
+        savedMessages(chatId, 2)
+        waitFor { it.messages.size == 2 && !it.isGenerating }
+        vm.regenerate()
+        runBlocking { withTimeout(5_000) { while (engine.calls.size < 2) kotlinx.coroutines.delay(10) } }
+        val saved = savedMessages(chatId, 2)
+
+        assertEquals(listOf("user", "assistant"), saved.map { it.role })
+        assertTrue(engine.calls[1].first.isEmpty())
+        assertEquals("Question", engine.calls[1].second)
+    }
+
+    @Test
+    fun reply_keepsGoing_whenTheUserOpensAnotherChat() {
+        engine.gate = CompletableDeferred()
+        waitFor { it.canSend }
+        vm.send("Long answer please")
+        val first = waitFor { it.messages.lastOrNull()?.text == "Hello" }.currentChatId!!
+        val other = runBlocking { repo.createChat("Another chat") }
+        vm.openChat(other)
+
+        val elsewhere = waitFor { it.currentChatId == other }
+        assertEquals(first, elsewhere.generatingChatId)
+        assertTrue(elsewhere.busyElsewhere)
+        assertFalse(elsewhere.canSend)
+        assertTrue(elsewhere.messages.none { it.streaming })
+
+        engine.gate!!.complete(Unit)
+        assertEquals("Hello there.", savedMessages(first, 2)[1].text)
+        assertFalse(waitFor { it.generatingChatId == null }.busyElsewhere)
+    }
+}

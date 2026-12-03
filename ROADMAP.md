@@ -2,7 +2,7 @@
 
 A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a commit that compiles. Items are ticked only once they are built and the app compiles. Items that also need testing on a real phone are marked 📱.
 
-**Status:** Step 2 done. Next: Step 3.
+**Status:** Step 3 mostly done (in-place edit and the on-phone check remain).
 
 ## Planning
 - [x] Plan written ([PLAN.md](PLAN.md))
@@ -48,21 +48,22 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [ ] 📱 Check on a real phone: list gestures, dialogs, search, settings, tablet/foldable layout
 
 ## Step 3: On-device model (LiteRT-LM)
-- [ ] `LlmEngine` interface; `LiteRtEngine` implementation
-- [ ] Load a `.litertlm` model through the system file picker
-- [ ] GPU backend with CPU fallback
-- [ ] Streaming replies; Stop
-- [ ] Thinking toggle; collapsible reasoning with "Thought for Ns"
-- [ ] Activity timeline above a reply while it works: "Thought for 3s", "Searched Wikipedia (3 articles)", with check marks and a connecting line; collapses when done
-- [ ] A dot on a chat in the list while its reply is still being written
-- [ ] Per-model sampling presets (Gemma 4, Qwen3.5)
-- [ ] Each reply labeled with its model
-- [x] Action row under each reply: Copy, Read aloud (on-device `TextToSpeech`), Share, ⋮ Regenerate on the last reply (built early, against the simulated replies)
+- [x] `LlmEngine` interface; `LiteRtEngine` on LiteRT-LM 0.20.0 (`litertlm-android`)
+- [x] Load a `.litertlm` model through the system file picker (copied into app storage, excluded from backups, with progress)
+- [x] GPU backend with CPU fallback; "Use GPU" setting reloads the model
+- [x] Streaming replies; Stop keeps what was written
+- [x] Thinking toggle ("Think" chip, only for models that can reason); collapsible reasoning with "Thought for Ns", saved with the reply
+- [ ] Activity timeline above a reply while it works (needs tools: moves to step 5 with Kiwix search)
+- [x] A dot on a chat in the list while its reply is still being written; replies keep going when you switch saved chats
+- [x] Per-model sampling presets (Gemma 4, Qwen3.5 thinking / non-thinking, presence penalty)
+- [x] Each reply labeled with its model
+- [x] Action row under each reply: Copy, Read aloud (on-device `TextToSpeech`), Share, ⋮ Regenerate on the last reply
 - [ ] Edit a sent message in place (Cancel / Send), then resend from there
 - [x] One-line note under the input: "AI on your phone can make mistakes. Check important info."
-- [ ] Fast-path context trimming (stub old tool results, drop oldest turns, last-resort truncation)
-- [ ] Progress indicator while a model loads; clear error messages
-- [ ] 📱 Measure speed and memory on the test phone (12 GB RAM): E2B and E4B, GPU and CPU
+- [x] Fast-path context trimming (drop oldest exchanges, last-resort prompt truncation; tool-result stubs come with tools in step 5)
+- [x] Loading state and clear error messages (missing file, not a LiteRT-LM model, load failure, copy failure, not enough storage)
+- [x] Tests: trimming, presets and model names, view model against a fake engine (streaming, saved thinking, Stop, Regenerate, background reply)
+- [ ] 📱 Check on the test phone (12 GB RAM): load E2B and E4B, GPU and CPU, speed and memory
 
 ## Step 4: Long chats (Ledger compaction)
 - [ ] Token counting with the engine's tokenizer; budget calculation

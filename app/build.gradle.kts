@@ -57,6 +57,8 @@ dependencies {
     implementation(libs.material3.adaptive)
     implementation(libs.navigation.compose)
     implementation(libs.datastore.preferences)
+    // On-device inference (LiteRT-LM): GPU with CPU fallback, streaming, thinking channels.
+    implementation(libs.litertlm.android)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)

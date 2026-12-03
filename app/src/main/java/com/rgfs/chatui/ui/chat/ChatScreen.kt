@@ -84,6 +84,25 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.FilledTonalIconButton
 import com.rgfs.chatui.R
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearWavyProgressIndicator
+import com.rgfs.chatui.llm.ModelStore
+import com.rgfs.chatui.llm.LocalModel
+import com.rgfs.chatui.llm.EngineState
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -96,10 +115,13 @@ fun ChatScreen(
     showNewChatButton: Boolean = true,
     onNewChat: () -> Unit,
     onSetTemporary: (Boolean) -> Unit,
-    onSelectModel: (String) -> Unit,
+    onSelectModel: (LocalModel) -> Unit,
     onSend: (String) -> Unit,
     onStop: () -> Unit,
     onRegenerate: () -> Unit = {},
+    onAddModel: () -> Unit = {},
+    onSetThinking: (Boolean) -> Unit = {},
+    onDismissError: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     val speaker = rememberSpeaker()
@@ -129,7 +151,7 @@ fun ChatScreen(
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
                 TopAppBar(
-                    title = { ModelPicker(state, onSelectModel) },
+                    title = { ModelPicker(state, onSelectModel, onAddModel) },
                     navigationIcon = {
                         if (showMenuButton) {
                             IconButton(onClick = onMenu) {
@@ -168,8 +190,9 @@ fun ChatScreen(
                     },
                     scrollBehavior = scrollBehavior,
                 )
+                state.importProgress?.let { ImportProgress(it) }
                 if (state.messages.isEmpty()) {
-                    EmptyState(state.temporary, Modifier.weight(1f))
+                    EmptyState(state, onAddModel, Modifier.weight(1f))
                 } else {
                     LazyColumn(
                         state = listState,
@@ -234,8 +257,12 @@ fun ChatScreen(
                     .imePadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                state.error?.let { ErrorCard(it, onDismissError, Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = MaxContentWidth)) }
                 InputBar(
                     isGenerating = state.isGenerating,
+                    canSend = state.canSend,
+                    thinking = if (state.supportsThinking) state.thinking else null,
+                    onSetThinking = onSetThinking,
                     onSend = onSend,
                     onStop = onStop,
                     modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = MaxContentWidth),
@@ -287,13 +314,39 @@ private fun Timestamp(millis: Long) {
 internal val MaxContentWidth = 768.dp
 private val ReadingWidth = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth()
 
+/**
+ * The model's name in the top bar, with its state below it while it loads or if it failed. The menu
+ * lists the model files on the phone and adds new ones.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ModelPicker(state: ChatUiState, onSelectModel: (String) -> Unit) {
+private fun ModelPicker(state: ChatUiState, onSelectModel: (LocalModel) -> Unit, onAddModel: () -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val current = state.model
     Box {
         TextButton(onClick = { open = true }) {
-            Text(state.modelName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Column {
+                Text(
+                    current?.name ?: stringResource(R.string.no_model),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                when (state.engine) {
+                    is EngineState.Loading -> Text(
+                        stringResource(R.string.loading_model),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    is EngineState.Failed -> Text(
+                        stringResource(R.string.model_failed),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    else -> Unit
+                }
+            }
             Icon(
                 painterResource(R.drawable.ic_keyboard_arrow_down),
                 contentDescription = stringResource(R.string.choose_model),
@@ -301,20 +354,74 @@ private fun ModelPicker(state: ChatUiState, onSelectModel: (String) -> Unit) {
             )
         }
         DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
-            val models = state.availableModels
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                models.forEachIndexed { i, name ->
-                    SelectableDropdownMenuItem(
-                        selected = name == state.modelName,
-                        onClick = {
-                            onSelectModel(name)
-                            open = false
-                        },
-                        text = { Text(name) },
-                        shapes = MenuDefaults.itemShape(i, models.size),
-                        selectedLeadingIcon = { Icon(painterResource(R.drawable.ic_check), contentDescription = null) },
-                    )
+            val models = state.models
+            val groups = if (models.isEmpty()) 1 else 2
+            if (models.isNotEmpty()) {
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, groups)) {
+                    models.forEachIndexed { i, model ->
+                        val ready = (state.engine as? EngineState.Ready)?.takeIf { it.model.path == model.path }
+                        SelectableDropdownMenuItem(
+                            selected = model.path == current?.path,
+                            onClick = {
+                                onSelectModel(model)
+                                open = false
+                            },
+                            text = { Text(model.name) },
+                            supportingText = {
+                                val size = ModelStore.gigabytes(model.sizeBytes)
+                                Text(if (ready != null) stringResource(R.string.running_on, size, ready.backend.name.uppercase()) else size)
+                            },
+                            shapes = MenuDefaults.itemShape(i, models.size),
+                            selectedLeadingIcon = { Icon(painterResource(R.drawable.ic_check), contentDescription = null) },
+                        )
+                    }
                 }
+                Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+            }
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(groups - 1, groups)) {
+                DropdownMenuItem(
+                    onClick = {
+                        open = false
+                        onAddModel()
+                    },
+                    text = { Text(stringResource(R.string.add_model)) },
+                    shape = MenuDefaults.itemShape(0, 1).shape,
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+                    enabled = state.importProgress == null,
+                )
+            }
+        }
+    }
+}
+
+/** Copying a picked model file can take a minute: show how far it is. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ImportProgress(progress: Float) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth())
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.importing_model, (progress * 100).toInt()),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Something went wrong (a model failed to load, a copy failed): say what, until dismissed. */
+@Composable
+private fun ErrorCard(message: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.large,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+            IconButton(onClick = onDismiss) {
+                Icon(painterResource(R.drawable.ic_close), stringResource(R.string.dismiss))
             }
         }
     }
@@ -322,24 +429,40 @@ private fun ModelPicker(state: ChatUiState, onSelectModel: (String) -> Unit) {
 
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun EmptyState(temporary: Boolean, modifier: Modifier = Modifier) {
+private fun EmptyState(state: ChatUiState, onAddModel: () -> Unit, modifier: Modifier = Modifier) {
+    val noModel = state.engine == EngineState.NoModel
+    val (title, subtitle) = when {
+        noModel && state.models.isEmpty() -> R.string.no_model_title to R.string.no_model_subtitle
+        noModel -> R.string.no_model to R.string.pick_model_subtitle
+        state.temporary -> R.string.temporary_title to R.string.temporary_subtitle
+        else -> R.string.empty_title to R.string.empty_subtitle
+    }
     Column(
         modifier.fillMaxWidth().padding(horizontal = 32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            stringResource(if (temporary) R.string.temporary_title else R.string.empty_title),
+            stringResource(title),
             style = MaterialTheme.typography.headlineSmallEmphasized,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.size(8.dp))
         Text(
-            stringResource(if (temporary) R.string.temporary_subtitle else R.string.empty_subtitle),
+            stringResource(subtitle),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 480.dp),
         )
+        if (noModel && state.models.isEmpty()) {
+            Spacer(Modifier.size(24.dp))
+            Button(onClick = onAddModel, enabled = state.importProgress == null) {
+                Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                Text(stringResource(R.string.add_model))
+            }
+        }
         Spacer(Modifier.size(96.dp))
     }
 }
@@ -386,34 +509,102 @@ private fun UserMessage(message: Message) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AssistantMessage(message: Message, canRegenerate: Boolean, onRegenerate: () -> Unit) {
-    AnimatedContent(
-        targetState = message.text.isEmpty() && message.streaming,
-        label = "thinking",
-    ) { waiting ->
-        if (waiting) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LoadingIndicator(Modifier.size(40.dp))
-                Spacer(Modifier.size(8.dp))
-                Text(
-                    stringResource(R.string.thinking),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            Column(Modifier.fillMaxWidth()) {
-                Text(message.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth())
-                if (!message.streaming) {
-                    ReplyActions(message, canRegenerate, onRegenerate)
+    Column(Modifier.fillMaxWidth()) {
+        if (message.thought != null) ThoughtSection(message)
+        AnimatedContent(
+            targetState = message.text.isEmpty() && message.streaming && message.thought == null,
+            label = "waiting",
+        ) { waiting ->
+            if (waiting) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LoadingIndicator(Modifier.size(40.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        stringResource(R.string.thinking),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                Column(Modifier.fillMaxWidth()) {
+                    if (message.text.isNotEmpty()) {
+                        Text(message.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth())
+                    }
+                    if (!message.streaming) {
+                        ReplyActions(message, canRegenerate, onRegenerate)
+                    }
                 }
             }
         }
     }
 }
 
+/**
+ * The model's reasoning, collapsed under "Thinking…" while it thinks and "Thought for 4s" after.
+ * Tap to read it; it is shown, saved and searched, but never sent back to the model.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ThoughtSection(message: Message) {
+    var expanded by rememberSaveable(message.id) { mutableStateOf(false) }
+    val thinking = message.streaming && message.thoughtMillis == null
+    val rotation by animateFloatAsState(if (expanded) 0f else -90f, label = "chevron")
+    val label = if (thinking) {
+        stringResource(R.string.thinking)
+    } else {
+        stringResource(R.string.thought_for, formatDuration(message.thoughtMillis ?: 0))
+    }
+    val state = stringResource(if (expanded) R.string.hide_thinking else R.string.show_thinking)
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Row(
+            Modifier
+                .offset(x = (-12).dp)
+                .clip(CircleShape)
+                .clickable(onClickLabel = state) { expanded = !expanded }
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (thinking) {
+                LoadingIndicator(Modifier.size(24.dp))
+                Spacer(Modifier.size(8.dp))
+            }
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(
+                painterResource(R.drawable.ic_keyboard_arrow_down),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp).size(20.dp).graphicsLayer { rotationZ = rotation },
+            )
+        }
+        AnimatedVisibility(visible = expanded) {
+            val line = MaterialTheme.colorScheme.outlineVariant
+            Text(
+                message.thought.orEmpty(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind { drawRect(line, size = androidx.compose.ui.geometry.Size(2.dp.toPx(), size.height)) }
+                    .padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+            )
+        }
+    }
+}
+
+/** "4s", "1m 12s". */
+private fun formatDuration(millis: Long): String {
+    val seconds = ((millis + 500) / 1000).coerceAtLeast(1)
+    return if (seconds < 60) "${seconds}s" else "${seconds / 60}m ${seconds % 60}s"
+}
+
 @Composable
 private fun InputBar(
     isGenerating: Boolean,
+    canSend: Boolean,
+    /** The Think toggle's state, or null when the model can't reason. */
+    thinking: Boolean?,
+    onSetThinking: (Boolean) -> Unit,
     onSend: (String) -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
@@ -459,6 +650,18 @@ private fun InputBar(
                     unfocusedIndicatorColor = Color.Transparent,
                 ),
             )
+            if (thinking != null) {
+                // Think: a filter chip, the M3 toggle with a label, so its state reads without color.
+                FilterChip(
+                    selected = thinking,
+                    onClick = { onSetThinking(!thinking) },
+                    label = { Text(stringResource(R.string.think)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_psychology), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+                    border = null,
+                    colors = FilterChipDefaults.filterChipColors(containerColor = Color.Transparent),
+                    modifier = Modifier.padding(bottom = 8.dp, end = 4.dp),
+                )
+            }
             Box(Modifier.padding(bottom = 4.dp, end = 4.dp)) {
                 AnimatedContent(
                     targetState = when {
@@ -472,11 +675,15 @@ private fun InputBar(
                         TrailingAction.Mic -> FilledTonalIconButton(onClick = { /* Voice input arrives in step 7. */ }) {
                             Icon(painterResource(R.drawable.ic_mic), stringResource(R.string.voice_input))
                         }
-                        TrailingAction.Send -> FilledIconButton(onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                            onSend(text.text.toString())
-                            text.clearText()
-                        }) {
+                        TrailingAction.Send -> FilledIconButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                onSend(text.text.toString())
+                                text.clearText()
+                            },
+                            // Off without a model, or while another chat's reply is being written.
+                            enabled = canSend,
+                        ) {
                             Icon(painterResource(R.drawable.ic_send), stringResource(R.string.send))
                         }
                         TrailingAction.Stop -> FilledIconButton(onClick = onStop) {

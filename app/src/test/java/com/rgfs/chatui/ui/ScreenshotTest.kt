@@ -22,6 +22,9 @@ import com.rgfs.chatui.data.ChatListItem
 import com.rgfs.chatui.data.FolderEntity
 import com.rgfs.chatui.data.SearchHit
 import com.rgfs.chatui.data.ThemeMode
+import com.rgfs.chatui.llm.LocalModel
+import com.rgfs.chatui.llm.EngineState
+import com.rgfs.chatui.llm.Backend
 import com.rgfs.chatui.ui.chat.ChatScreen
 import com.rgfs.chatui.ui.chat.ChatUiState
 import com.rgfs.chatui.ui.chat.Message
@@ -45,7 +48,10 @@ import org.robolectric.annotation.GraphicsMode
 class ScreenshotTest {
     @get:Rule val compose = createComposeRule()
 
+    private val ready = EngineState.Ready(LocalModel("/models/gemma-4-E2B-it.litertlm", "Gemma 4 E2B", 2_580_000_000), Backend.Gpu, supportsThinking = true)
+
     private val conversation = ChatUiState(
+        engine = ready,
         title = "Canon ED lenses",
         currentChatId = 1,
         messages = listOf(
@@ -57,6 +63,8 @@ class ScreenshotTest {
                     "while long telephotos cost much more.",
                 model = "Gemma 4 E2B",
                 createdAt = 1_793_000_020_000,
+                thought = "The user asks about Canon ED lenses. ED is the older FD-era label; prices vary by focal length.",
+                thoughtMillis = 4_200,
             ),
             Message(3, Role.User, "Which one would you get for portraits?", createdAt = 1_793_090_000_000),
         ),
@@ -82,8 +90,19 @@ class ScreenshotTest {
 
     @Test fun chat_light() { chat(false, conversation); compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_light.png") }
     @Test fun chat_dark() { chat(true, conversation); compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_dark.png") }
-    @Test fun empty_light() { chat(false, ChatUiState()); compose.onRoot().captureRoboImage("build/outputs/roborazzi/empty_light.png") }
-    @Test fun temporary_dark() { chat(true, ChatUiState(temporary = true)); compose.onRoot().captureRoboImage("build/outputs/roborazzi/temporary_dark.png") }
+    @Test fun empty_light() { chat(false, ChatUiState(engine = ready)); compose.onRoot().captureRoboImage("build/outputs/roborazzi/empty_light.png") }
+    @Test fun temporary_dark() { chat(true, ChatUiState(engine = ready, temporary = true)); compose.onRoot().captureRoboImage("build/outputs/roborazzi/temporary_dark.png") }
+
+    // First start: no model on the phone yet.
+    @Test fun noModel() { chat(false, ChatUiState()); compose.onRoot().captureRoboImage("build/outputs/roborazzi/no_model.png") }
+
+    // Gemma is still thinking: "Thinking…" with the expressive loading indicator, the answer not started.
+    @Test fun thinking() {
+        val question = Message(1, Role.User, "Plan a three-day trip to Kyoto in autumn", createdAt = 1_793_000_000_000)
+        val reply = Message(2, Role.Assistant, "", streaming = true, model = "Gemma 4 E2B", createdAt = 1_793_000_001_000, thought = "Autumn leaves peak in mid-November…")
+        chat(false, ChatUiState(engine = ready, thinking = true, messages = listOf(question, reply)))
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/thinking.png")
+    }
 
     private fun list(hits: List<SearchHit> = emptyList()) = compose.setContent {
         ChatUITheme(themeMode = ThemeMode.Light, dynamicColor = false) {
@@ -108,7 +127,7 @@ class ScreenshotTest {
         compose.setContent {
             ChatUITheme(themeMode = ThemeMode.Dark, dynamicColor = false) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                    Column { ChatList(chats.map { it.copy(folderId = null) }, emptyList(), 3, emptyList(), NoActions, Modifier.fillMaxHeight()) }
+                    Column { ChatList(chats.map { it.copy(folderId = null) }, emptyList(), 3, emptyList(), NoActions, modifier = Modifier.fillMaxHeight()) }
                 }
             }
         }

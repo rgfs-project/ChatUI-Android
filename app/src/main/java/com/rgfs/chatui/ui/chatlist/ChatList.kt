@@ -2,6 +2,8 @@ package com.rgfs.chatui.ui.chatlist
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.background
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.heightIn
@@ -93,6 +95,8 @@ fun ChatList(
     currentChatId: Long?,
     searchResults: List<SearchHit>,
     actions: ChatListActions,
+    /** The chat whose reply is being written, marked with a dot. */
+    generatingChatId: Long? = null,
     modifier: Modifier = Modifier,
 ) {
     val expandedFolders = remember { mutableStateMapOf<Long, Boolean>() }
@@ -146,7 +150,7 @@ fun ChatList(
             if (pinned.isNotEmpty()) {
                 sectionHeader("pinned", isCollapsed("pinned"), { toggle("pinned") }) { stringResource(R.string.pinned) }
                 if (!isCollapsed("pinned")) {
-                    items(pinned, key = { "p${it.id}" }) { ChatRow(it, it.id == currentChatId, folders, actions) }
+                    items(pinned, key = { "p${it.id}" }) { ChatRow(it, it.id == currentChatId, folders, actions, generating = it.id == generatingChatId) }
                 }
             }
 
@@ -168,7 +172,7 @@ fun ChatList(
                     FolderRow(folder, expanded = open, onToggle = { expandedFolders[folder.id] = !open }, actions = actions)
                 }
                 if (open) {
-                    items(inFolder, key = { "fc${it.id}" }) { ChatRow(it, it.id == currentChatId, folders, actions, indent = true) }
+                    items(inFolder, key = { "fc${it.id}" }) { ChatRow(it, it.id == currentChatId, folders, actions, indent = true, generating = it.id == generatingChatId) }
                 }
             }
 
@@ -176,7 +180,7 @@ fun ChatList(
                 val key = group.toString()
                 sectionHeader(key, isCollapsed(key), { toggle(key) }) { group.label() }
                 if (!isCollapsed(key)) {
-                    items(inGroup, key = { "r${it.id}" }) { ChatRow(it, it.id == currentChatId, folders, actions) }
+                    items(inGroup, key = { "r${it.id}" }) { ChatRow(it, it.id == currentChatId, folders, actions, generating = it.id == generatingChatId) }
                 }
             }
         }
@@ -286,6 +290,7 @@ private fun ChatRow(
     folders: List<FolderEntity>,
     actions: ChatListActions,
     indent: Boolean = false,
+    generating: Boolean = false,
 ) {
     var menu by rememberSaveable { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
@@ -311,6 +316,8 @@ private fun ChatRow(
                         )
                     }
                 }
+            } else if (generating) {
+                { GeneratingDot() }
             } else null,
         ) {
             Text(chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -342,6 +349,20 @@ private fun ChatRow(
     }
 }
 
+/** Marks a chat whose reply is still being written, while the user is elsewhere. */
+@Composable
+private fun GeneratingDot() {
+    val label = stringResource(R.string.writing_reply)
+    Box(
+        Modifier
+            .padding(end = ContentStart)
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary)
+            .semantics { contentDescription = label },
+    )
+}
+
 @Composable
 private fun FolderRow(folder: FolderEntity, expanded: Boolean, onToggle: () -> Unit, actions: ChatListActions) {
     var menu by rememberSaveable { mutableStateOf(false) }
@@ -350,7 +371,6 @@ private fun FolderRow(folder: FolderEntity, expanded: Boolean, onToggle: () -> U
             selected = false,
             onClick = onToggle,
             onLongClick = { menu = true },
-            icon = R.drawable.ic_folder,
             trailing = {
                 Icon(
                     painterResource(if (expanded) R.drawable.ic_keyboard_arrow_down else R.drawable.ic_keyboard_arrow_right),
@@ -419,8 +439,8 @@ private fun ListRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         interactionSource = interactionSource,
         contentPadding = PaddingValues(
-            // Chats inside a folder line up with the folder's name (24dp icon + 16dp gap).
-            start = if (indent) ContentStart + 40.dp else ContentStart,
+            // Chats inside a folder are inset one step to show they belong to it.
+            start = if (indent) ContentStart + 16.dp else ContentStart,
             end = if (trailing != null) 0.dp else ContentStart,
             top = 4.dp,
             bottom = 4.dp,

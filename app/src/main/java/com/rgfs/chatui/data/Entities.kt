@@ -61,6 +61,8 @@ data class MessageEntity(
     val text: String,
     /** Model reasoning, shown separately and never sent back to the model. */
     val reasoning: String? = null,
+    /** How long the model reasoned before answering, in milliseconds. */
+    val reasoningMs: Long? = null,
     /** Display name of the model that wrote an assistant message. */
     val model: String? = null,
     val createdAt: Long,

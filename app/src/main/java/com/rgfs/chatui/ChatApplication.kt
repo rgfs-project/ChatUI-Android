@@ -4,10 +4,17 @@ import android.app.Application
 import com.rgfs.chatui.data.AppDatabase
 import com.rgfs.chatui.data.ChatRepository
 import com.rgfs.chatui.data.SettingsRepository
+import com.rgfs.chatui.llm.LiteRtEngine
+import com.rgfs.chatui.llm.LlmEngine
+import com.rgfs.chatui.llm.ModelStore
 
 /** Holds the app-wide singletons. Small enough that a DI framework isn't needed. */
 class ChatApplication : Application() {
     val database by lazy { AppDatabase.create(this) }
     val chatRepository by lazy { ChatRepository(database.chatDao()) }
     val settingsRepository by lazy { SettingsRepository(this) }
+
+    /** The loaded model lives as long as the app, not a screen. */
+    val llmEngine: LlmEngine by lazy { LiteRtEngine(cacheDir) }
+    val modelStore by lazy { ModelStore(this) }
 }

@@ -20,10 +20,11 @@ class ChatRepository(private val dao: ChatDao) {
         text: String,
         reasoning: String? = null,
         model: String? = null,
+        reasoningMs: Long? = null,
     ): Long {
         val now = System.currentTimeMillis()
         val id = dao.insertMessage(
-            MessageEntity(chatId = chatId, role = role, text = text, reasoning = reasoning, model = model, createdAt = now),
+            MessageEntity(chatId = chatId, role = role, text = text, reasoning = reasoning, reasoningMs = reasoningMs, model = model, createdAt = now),
         )
         dao.touch(chatId, now)
         return id

@@ -1,5 +1,7 @@
 package com.rgfs.chatui.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,7 +44,10 @@ private const val ROUTE_CHAT = "chat"
 private const val ROUTE_SETTINGS = "settings"
 
 val AppViewModelFactory = viewModelFactory {
-    initializer { ChatViewModel((this[APPLICATION_KEY] as ChatApplication).chatRepository) }
+    initializer {
+        val app = this[APPLICATION_KEY] as ChatApplication
+        ChatViewModel(app.chatRepository, app.llmEngine, app.modelStore, app.settingsRepository)
+    }
     initializer {
         val app = this[APPLICATION_KEY] as ChatApplication
         SettingsViewModel(app.settingsRepository, app.chatRepository)
@@ -84,6 +89,10 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit) {
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     val railState = rememberWideNavigationRailState()
     val closeRail: () -> Unit = { if (!expanded) scope.launch { railState.collapse() } }
+    // .litertlm files have no MIME type of their own, so the picker shows all files.
+    val pickModel = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(viewModel::importModel)
+    }
 
     val listActions = remember(viewModel, expanded) {
         object : ChatListActions {
@@ -112,6 +121,7 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit) {
             folders = state.folders,
             currentChatId = state.currentChatId,
             searchResults = results,
+            generatingChatId = state.generatingChatId,
             actions = listActions,
         )
     }
@@ -128,6 +138,9 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit) {
                 onSend = viewModel::send,
                 onStop = viewModel::stop,
                 onRegenerate = viewModel::regenerate,
+                onAddModel = { pickModel.launch(arrayOf("*/*")) },
+                onSetThinking = { viewModel.setThinking(it) },
+                onDismissError = viewModel::dismissError,
             )
         }
     }

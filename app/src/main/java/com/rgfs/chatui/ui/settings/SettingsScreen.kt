@@ -58,6 +58,7 @@ class SettingsViewModel(
 
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settingsRepository.setThemeMode(mode) }
     fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { settingsRepository.setDynamicColor(enabled) }
+    fun setUseGpu(enabled: Boolean) = viewModelScope.launch { settingsRepository.setUseGpu(enabled) }
     fun deleteAllChats() = viewModelScope.launch { chatRepository.deleteAllChats() }
 }
 
@@ -138,6 +139,21 @@ fun SettingsScreen(
                     trailingContent = { Switch(checked = settings.dynamicColor && supported, onCheckedChange = null) },
                 ) {
                     Text(stringResource(R.string.dynamic_color))
+                }
+            }
+
+            section(R.string.settings_model)
+            item(key = "gpu") {
+                SegmentedListItem(
+                    checked = settings.useGpu,
+                    onCheckedChange = { viewModel.setUseGpu(it) },
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+                    colors = segmentColors(),
+                    leadingContent = { Icon(painterResource(R.drawable.ic_memory), contentDescription = null) },
+                    supportingContent = { Text(stringResource(R.string.use_gpu_summary)) },
+                    trailingContent = { Switch(checked = settings.useGpu, onCheckedChange = null) },
+                ) {
+                    Text(stringResource(R.string.use_gpu))
                 }
             }
 

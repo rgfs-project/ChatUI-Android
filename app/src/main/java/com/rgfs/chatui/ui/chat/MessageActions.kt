@@ -20,6 +20,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -119,7 +122,7 @@ fun ReplyActions(message: Message, canRegenerate: Boolean, onRegenerate: () -> U
     val shareTitle = stringResource(R.string.share)
 
     // Pull the row left so the first icon lines up with the reply text.
-    Row(Modifier.offset(x = (-12).dp)) {
+    Row(Modifier.offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(
             onClick = {
                 scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("reply", message.text))) }
@@ -158,6 +161,16 @@ fun ReplyActions(message: Message, canRegenerate: Boolean, onRegenerate: () -> U
                     groups = listOf(listOf(MenuAction(stringResource(R.string.regenerate), R.drawable.ic_refresh, onClick = onRegenerate))),
                 )
             }
+        }
+        // Which model wrote this reply.
+        message.model?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 8.dp),
+            )
         }
     }
 }

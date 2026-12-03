@@ -1,5 +1,6 @@
 package com.rgfs.chatui.ui.chat
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rgfs.chatui.data.ChatListItem
@@ -7,16 +8,31 @@ import com.rgfs.chatui.data.ChatRepository
 import com.rgfs.chatui.data.FolderEntity
 import com.rgfs.chatui.data.MessageEntity
 import com.rgfs.chatui.data.SearchHit
+import com.rgfs.chatui.data.Settings
+import com.rgfs.chatui.data.SettingsRepository
+import com.rgfs.chatui.llm.EngineState
+import com.rgfs.chatui.llm.LlmEngine
+import com.rgfs.chatui.llm.LocalModel
+import com.rgfs.chatui.llm.ModelImportException
+import com.rgfs.chatui.llm.ModelStore
+import com.rgfs.chatui.llm.ReplyEvent
+import com.rgfs.chatui.llm.ReplyOptions
+import com.rgfs.chatui.llm.Turn
+import com.rgfs.chatui.llm.samplingFor
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -37,6 +53,10 @@ data class Message(
     val model: String? = null,
     /** When the message was written, in epoch milliseconds. */
     val createdAt: Long = System.currentTimeMillis(),
+    /** The model's reasoning before the answer, if it thought. */
+    val thought: String? = null,
+    /** How long it thought; null while it is still thinking. */
+    val thoughtMillis: Long? = null,
 )
 
 data class ChatUiState(
@@ -45,12 +65,35 @@ data class ChatUiState(
     val currentChatId: Long? = null,
     /** A temporary chat is never saved and is gone when the user leaves it. */
     val temporary: Boolean = false,
-    val modelName: String = "Gemma 4 E2B",
-    val availableModels: List<String> = listOf("Gemma 4 E2B", "Gemma 4 E4B", "Qwen3.5 2B"),
+    val engine: EngineState = EngineState.NoModel,
+    val models: List<LocalModel> = emptyList(),
+    /** Progress of copying a picked model file, 0 to 1, or null when not copying. */
+    val importProgress: Float? = null,
+    /** A message for the user about something that went wrong, or null. */
+    val error: String? = null,
+    /** The user wants models that can reason to think first. */
+    val thinking: Boolean = false,
+    /** The saved chat a reply is being written for, wherever the user is. */
+    val generatingChatId: Long? = null,
+    /** A reply is being written in another chat; the phone writes one reply at a time. */
+    val busyElsewhere: Boolean = false,
     val chats: List<ChatListItem> = emptyList(),
     val folders: List<FolderEntity> = emptyList(),
 ) {
     val isGenerating: Boolean get() = messages.lastOrNull()?.streaming == true
+
+    val model: LocalModel?
+        get() = when (engine) {
+            is EngineState.Ready -> engine.model
+            is EngineState.Loading -> engine.model
+            is EngineState.Failed -> engine.model
+            EngineState.NoModel -> null
+        }
+
+    val supportsThinking: Boolean get() = (engine as? EngineState.Ready)?.supportsThinking == true
+
+    /** Sending works once a model is ready or loading (the reply waits for it). */
+    val canSend: Boolean get() = !busyElsewhere && (engine is EngineState.Ready || engine is EngineState.Loading)
 }
 
 private data class Session(
@@ -58,16 +101,36 @@ private data class Session(
     val temporary: Boolean = false,
     /** Messages of a temporary chat, kept only in memory. */
     val temporaryMessages: List<Message> = emptyList(),
-)
+    /** Tells temporary chats apart: each new one gets its own. */
+    val token: Long = nextToken++,
+) {
+    companion object {
+        private var nextToken = 0L
+    }
+}
+
+/** The reply being written, and the chat it belongs to. */
+private data class Streaming(val message: Message, val chatId: Long?, val temporaryToken: Long?) {
+    fun belongsTo(s: Session) = if (temporaryToken != null) s.temporary && s.token == temporaryToken else !s.temporary && s.chatId == chatId
+}
 
 /**
- * Chat state backed by Room. Replies are still simulated; step 3 replaces [generateReply] with LiteRT-LM.
+ * Chat state backed by Room, with replies from the on-device [LlmEngine]. A reply keeps being written
+ * when the user switches to another saved chat (the list shows a dot); leaving a temporary chat
+ * stops its reply, since nothing of it is kept.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
-class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
+class ChatViewModel(
+    private val repository: ChatRepository,
+    private val engine: LlmEngine,
+    private val modelStore: ModelStore,
+    private val settingsRepository: SettingsRepository,
+) : ViewModel() {
     private val session = MutableStateFlow(Session())
-    private val streaming = MutableStateFlow<Message?>(null)
-    private val modelName = MutableStateFlow("Gemma 4 E2B")
+    private val streaming = MutableStateFlow<Streaming?>(null)
+    private val importProgress = MutableStateFlow<Float?>(null)
+    private val error = MutableStateFlow<String?>(null)
+    private val settings = settingsRepository.settings.stateIn(viewModelScope, SharingStarted.Eagerly, Settings())
     private var job: Job? = null
     private var tempIds = -1_000L
 
@@ -80,17 +143,26 @@ class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
 
     val state: StateFlow<ChatUiState> = combine(
         combine(session, savedMessages, streaming, title, ::ChatParts),
-        repository.chats,
-        repository.folders,
-        modelName,
-    ) { parts, chats, folders, model ->
-        val base = if (parts.session.temporary) parts.session.temporaryMessages else parts.saved
+        combine(repository.chats, repository.folders, ::Pair),
+        combine(engine.state, modelStore.models, importProgress, error, ::ModelParts),
+        settings,
+    ) { parts, (chats, folders), model, settings ->
+        val s = parts.session
+        val base = if (s.temporary) s.temporaryMessages else parts.saved
+        val reply = parts.streaming
+        val here = reply?.belongsTo(s) == true
         ChatUiState(
-            messages = base + listOfNotNull(parts.streaming),
+            messages = base + listOfNotNull(reply?.message?.takeIf { here }),
             title = parts.title,
-            currentChatId = parts.session.chatId,
-            temporary = parts.session.temporary,
-            modelName = model,
+            currentChatId = s.chatId,
+            temporary = s.temporary,
+            engine = model.engine,
+            models = model.models,
+            importProgress = model.importProgress,
+            error = model.error,
+            thinking = settings.thinking,
+            generatingChatId = reply?.chatId,
+            busyElsewhere = reply != null && !here,
             chats = chats,
             folders = folders,
         )
@@ -103,22 +175,43 @@ class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
         .mapLatest { q -> if (q.isBlank()) emptyList() else repository.search(q) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    init {
+        // Load the last used model, unless the app already has it loaded.
+        viewModelScope.launch {
+            val saved = settingsRepository.settings.first()
+            val model = saved.modelPath?.let(modelStore::find) ?: modelStore.models.value.singleOrNull()
+            val loaded = (engine.state.value as? EngineState.Ready)?.model ?: (engine.state.value as? EngineState.Loading)?.model
+            if (model != null && loaded?.path != model.path) engine.load(model, saved.useGpu)
+        }
+        // Reload on the other processor when the GPU setting changes.
+        viewModelScope.launch {
+            settingsRepository.settings.map { it.useGpu }.distinctUntilChanged().drop(1).collect { useGpu ->
+                val model = state.value.model ?: return@collect
+                stop()
+                engine.load(model, useGpu)
+            }
+        }
+    }
+
     fun send(text: String) {
         val prompt = text.trim()
-        if (prompt.isEmpty() || state.value.isGenerating) return
-        val model = modelName.value
+        val current = state.value
+        if (prompt.isEmpty() || current.isGenerating || !current.canSend) return
+        val history = current.messages.toTurns()
+        error.value = null
         job = viewModelScope.launch {
             val s = session.value
             // The chat this reply belongs to, even if the user switches chats while it streams.
-            val chatId: Long?
+            val owner: Session
             if (s.temporary) {
-                chatId = null
                 session.update { it.copy(temporaryMessages = it.temporaryMessages + Message(tempIds--, Role.User, prompt)) }
+                owner = session.value
             } else {
-                chatId = s.chatId ?: repository.createChat(prompt).also { id -> session.update { it.copy(chatId = id) } }
+                val chatId = s.chatId ?: repository.createChat(prompt).also { id -> session.update { it.copy(chatId = id) } }
                 repository.addMessage(chatId, "user", prompt)
+                owner = session.value
             }
-            reply(prompt, chatId, model)
+            reply(history, prompt, owner)
         }
     }
 
@@ -126,9 +219,12 @@ class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
     fun regenerate() {
         val current = state.value
         val last = current.messages.lastOrNull()
-        if (current.isGenerating || last == null || last.role != Role.Assistant) return
-        val prompt = current.messages.lastOrNull { it.role == Role.User }?.text ?: return
-        val model = modelName.value
+        if (current.isGenerating || !current.canSend || last == null || last.role != Role.Assistant) return
+        val promptIndex = current.messages.indexOfLast { it.role == Role.User }
+        if (promptIndex < 0) return
+        val prompt = current.messages[promptIndex].text
+        val history = current.messages.subList(0, promptIndex).toTurns()
+        error.value = null
         job = viewModelScope.launch {
             val s = session.value
             if (s.temporary) {
@@ -136,33 +232,59 @@ class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
             } else {
                 repository.deleteMessage(last.id)
             }
-            reply(prompt, if (s.temporary) null else s.chatId, model)
+            reply(history, prompt, session.value)
         }
     }
 
-    private suspend fun reply(prompt: String, chatId: Long?, model: String) {
-        val owner = session.value
-        streaming.value = Message(STREAMING_ID, Role.Assistant, "", streaming = true, model = model)
+    private suspend fun reply(history: List<Turn>, prompt: String, owner: Session) {
+        val placeholder = Message(STREAMING_ID, Role.Assistant, "", streaming = true, model = state.value.model?.name)
+        streaming.value = Streaming(placeholder, if (owner.temporary) null else owner.chatId, if (owner.temporary) owner.token else null)
         try {
-            generateReply(prompt) { chunk ->
-                streaming.update { it?.copy(text = it.text + chunk) }
+            // A model that is still loading is waited for; the reply shows the loading indicator meanwhile.
+            val ready = when (val e = engine.state.first { it !is EngineState.Loading }) {
+                is EngineState.Ready -> e
+                is EngineState.Failed -> { error.value = e.reason; return }
+                else -> { error.value = NO_MODEL; return }
             }
+            val thinking = settings.value.thinking && ready.supportsThinking
+            val started = System.currentTimeMillis()
+            fun elapsed() = System.currentTimeMillis() - started
+            streaming.update { it?.copy(message = it.message.copy(model = ready.model.name)) }
+            engine.reply(history, prompt, ReplyOptions(thinking, samplingFor(ready.model.family, thinking))).collect { event ->
+                streaming.update { s ->
+                    s ?: return@update null
+                    val m = s.message
+                    s.copy(
+                        message = when (event) {
+                            is ReplyEvent.Thought -> m.copy(thought = m.thought.orEmpty() + event.text)
+                            // The first words of the answer end the thinking.
+                            is ReplyEvent.Text -> m.copy(text = m.text + event.text, thoughtMillis = m.thoughtMillis ?: m.thought?.let { elapsed() })
+                        },
+                    )
+                }
+            }
+            streaming.update { s -> s?.copy(message = s.message.copy(thoughtMillis = s.message.thoughtMillis ?: s.message.thought?.let { elapsed() })) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            error.value = "The model stopped with an error: ${t.message ?: t.javaClass.simpleName}"
         } finally {
             // Save whatever was written, also when the user pressed Stop.
-            withContext(NonCancellable) { finishReply(model, chatId, owner) }
+            withContext(NonCancellable) { finishReply(owner) }
         }
     }
 
-    private suspend fun finishReply(model: String, chatId: Long?, owner: Session) {
-        val reply = streaming.value?.text.orEmpty()
+    private suspend fun finishReply(owner: Session) {
+        val reply = streaming.value?.message
         streaming.value = null
-        if (reply.isEmpty()) return
-        if (chatId != null) {
-            repository.addMessage(chatId, "assistant", reply, model = model)
-        } else if (session.value.temporary && session.value.temporaryMessages === owner.temporaryMessages) {
+        if (reply == null || reply.text.isBlank()) return
+        val thought = reply.thought?.takeIf { it.isNotBlank() }
+        if (!owner.temporary && owner.chatId != null) {
+            repository.addMessage(owner.chatId, "assistant", reply.text, reasoning = thought, model = reply.model, reasoningMs = reply.thoughtMillis)
+        } else if (session.value.temporary && session.value.token == owner.token) {
             // Only while the user is still in the same temporary chat; otherwise it is gone.
             session.update {
-                it.copy(temporaryMessages = it.temporaryMessages + Message(tempIds--, Role.Assistant, reply, model = model))
+                it.copy(temporaryMessages = it.temporaryMessages + reply.copy(id = tempIds--, streaming = false, thought = thought))
             }
         }
     }
@@ -171,9 +293,15 @@ class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
         job?.cancel()
     }
 
+    /** Leaving a temporary chat ends its reply; saved chats keep theirs. */
+    private fun leave() {
+        val s = session.value
+        if (s.temporary && streaming.value?.belongsTo(s) == true) stop()
+    }
+
     /** Starts a new, empty chat. */
     fun newChat(temporary: Boolean = false) {
-        stop()
+        leave()
         session.value = Session(temporary = temporary)
     }
 
@@ -184,12 +312,44 @@ class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
     }
 
     fun openChat(id: Long) {
-        stop()
+        leave()
         session.value = Session(chatId = id)
     }
 
-    fun selectModel(name: String) {
-        modelName.value = name
+    fun selectModel(model: LocalModel) {
+        if (state.value.model?.path == model.path && state.value.engine !is EngineState.Failed) return
+        stop()
+        error.value = null
+        viewModelScope.launch {
+            settingsRepository.setModelPath(model.path)
+            engine.load(model, settings.value.useGpu)
+        }
+    }
+
+    /** Copies a model file the user picked into the app, then loads it. */
+    fun importModel(uri: Uri) {
+        if (importProgress.value != null) return
+        error.value = null
+        viewModelScope.launch {
+            importProgress.value = 0f
+            try {
+                val model = modelStore.import(uri) { importProgress.value = it }
+                importProgress.value = null
+                selectModel(model)
+            } catch (e: ModelImportException) {
+                error.value = e.message
+            } catch (e: IOException) {
+                error.value = "Couldn't copy the model: ${e.message}"
+            } finally {
+                importProgress.value = null
+            }
+        }
+    }
+
+    fun setThinking(enabled: Boolean) = viewModelScope.launch { settingsRepository.setThinking(enabled) }
+
+    fun dismissError() {
+        error.value = null
     }
 
     fun renameChat(id: Long, title: String) = viewModelScope.launch { repository.rename(id, title) }
@@ -197,6 +357,7 @@ class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
     fun moveToFolder(id: Long, folderId: Long?) = viewModelScope.launch { repository.moveToFolder(id, folderId) }
 
     fun deleteChat(id: Long) = viewModelScope.launch {
+        if (streaming.value?.chatId == id) stop()
         if (session.value.chatId == id) newChat()
         repository.deleteChat(id)
     }
@@ -209,26 +370,20 @@ class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
     fun renameFolder(id: Long, name: String) = viewModelScope.launch { repository.renameFolder(id, name) }
     fun deleteFolder(id: Long) = viewModelScope.launch { repository.deleteFolder(id) }
 
-    /** Simulated streaming until the on-device engine arrives in step 3. */
-    private suspend fun generateReply(prompt: String, onChunk: (String) -> Unit) {
-        delay(900)
-        fakeReply(prompt).split(" ").forEachIndexed { i, word ->
-            delay(35)
-            onChunk(if (i == 0) word else " $word")
-        }
-    }
-
-    private fun fakeReply(prompt: String) =
-        "This is a placeholder reply to \"$prompt\". The on-device model isn't connected yet, " +
-            "so these words are generated by the app to test streaming, scrolling and saving. " +
-            "Once LiteRT-LM is wired in, Gemma 4 will answer here, using your offline Kiwix library " +
-            "for sources."
+    private fun List<Message>.toTurns() = filterNot { it.streaming }.map { Turn(fromUser = it.role == Role.User, text = it.text) }
 
     private data class ChatParts(
         val session: Session,
         val saved: List<Message>,
-        val streaming: Message?,
+        val streaming: Streaming?,
         val title: String?,
+    )
+
+    private data class ModelParts(
+        val engine: EngineState,
+        val models: List<LocalModel>,
+        val importProgress: Float?,
+        val error: String?,
     )
 
     private fun MessageEntity.toMessage() = Message(
@@ -237,9 +392,12 @@ class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
         text = text,
         model = model,
         createdAt = createdAt,
+        thought = reasoning,
+        thoughtMillis = reasoningMs,
     )
 
     companion object {
         private const val STREAMING_ID = Long.MIN_VALUE
+        private const val NO_MODEL = "Add a model to start chatting."
     }
 }
