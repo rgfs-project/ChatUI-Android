@@ -145,6 +145,57 @@ Source column: **P** = Android platform, **J** = Jetpack/AndroidX, **G** = Googl
 - **Claude:** an API key unlocks a "Claude" choice in the model picker (`claude-opus-5-5`, streamed replies). Claude uses the same Kiwix and web tools.
 - **ZIM downloads:** browse the Kiwix catalog in the app.
 
+## Features carried over from the ChatUI server
+
+Source: [rgfs-project/ChatUI](https://github.com/rgfs-project/ChatUI), a self-hosted web chat for llama.cpp. Only features that work **fully offline** and make sense **on a phone** are carried over. Desktop-only features are left out: keyboard shortcuts, Ctrl/⌘+K, drag and drop, multi-user accounts, admin, Docker, and server operations.
+
+| ChatUI server feature | On the phone | Step |
+|---|---|---|
+| Reasoning shown separately ("Thought for 12s"), Think toggle | Collapsible thinking section with duration; Think toggle in the input bar | 3 |
+| Stop, regenerate, edit and resend, delete a turn | Long-press a message for a floating toolbar: Copy, Edit, Regenerate, Delete, Share | 3 |
+| Per-message model choice | Model picker in the top bar; each reply labeled with its model | 3 |
+| Markdown, highlighted code, tables (copy as rows), math | Our Compose Markdown renderer; code highlighting; tables scroll sideways; math rendered as text | 5 |
+| Read aloud | Android `TextToSpeech` (offline voices) | 5 |
+| Attach images, audio and text files | Photo picker and file picker; text files go into the prompt | 6 |
+| Dictation | Android on-device `SpeechRecognizer` | 6 |
+| Search across chats and files | Search in the chat list (Room full-text search, FTS4) | 2 |
+| Pinned chats, projects (folders) | Pin and folders in the chat list | 2 |
+| Temporary chats | "Temporary chat" toggle on a new chat: never saved, excluded from search and memory | 2 |
+| Library of files and created files | Library screen: every attachment and every file a reply created | 6 |
+| **Memory** (notes kept in every chat; the model suggests, the user approves) | Memory screen in Settings; suggestions appear as a chip the user taps to save | 4 |
+| Tools: search earlier chats and files, time, calculator, create file | Same tools on the device, plus `kiwix_search` and `kiwix_read`; tool calls shown as chips | 4 |
+| Interactive blocks in replies (cards, steps, tabs, charts, quizzes), parsed, never run as code | Native Compose renderers for the same ` ```ui ` blocks, so replies are compatible with the server | later |
+| Canonical Markdown per chat, export and import as ZIP | Export and import chats as the server's Markdown/ZIP format, so chats move between phone and server | later |
+| Settings: theme, accent, text size, reduce motion | Theme (system/light/dark), dynamic color or accent, follow system font size and animation settings | 2 |
+| Prompt truncation to the context budget | Replaced by compaction (next section) | 3 |
+| Connect to a llama.cpp/OpenAI-compatible server | **Optional online add-on:** use your ChatUI server's model over the LAN | later |
+
+## Long chats: context compaction
+
+Research summary (2026-12-03). Phone models have small working contexts (we cap at 4K–16K tokens for speed and memory, even though Gemma 4 E2B supports 128K). Very long chats therefore need compaction. Techniques considered:
+
+| Technique | How it works | Verdict |
+|---|---|---|
+| Truncate oldest turns | Drop the oldest messages until the prompt fits (what the ChatUI server does) | Simple but forgets the start of the chat. Kept as the last-resort fallback |
+| **Drop old bulky content first** | Remove old Kiwix passages, tool results, file text and reasoning before touching conversation text, leaving a one-line stub ("[Read: Canon EF lens, Wikipedia]") | **Use.** Cheapest, and these take most of the space |
+| **Rolling summary** | When the context reaches a threshold, the model summarizes the older turns into a short summary that replaces them; the most recent turns stay verbatim. Repeating this folds older summaries into newer ones | **Use.** The same approach as Claude Code's auto-compact |
+| **Retrieval of old turns** | Every turn is stored and indexed (Room FTS, plus EmbeddingGemma vectors later); the most relevant old turns are pulled back in when the user refers to them | **Use**, as the "search earlier chats" tool and automatic recall |
+| KV-cache shifting (llama.cpp context shift, StreamingLLM "attention sinks") | Discard old tokens directly in the model's cache without re-reading the prompt | Fast but drops text silently and depends on the engine. Not relied on |
+| Prefix reuse | Keep the start of the prompt (system prompt, memory, summary) stable so the engine reuses its cache; LiteRT-LM sessions can be `clone()`d after prefill | **Use**, so compaction doesn't slow every reply |
+
+### Design
+
+1. **Budget:** `context size − reply reserve (~1K tokens) − system prompt and memory`. Token counts come from the engine's tokenizer.
+2. **Compaction at about 80% full, in order:**
+   1. Strip reasoning from all earlier replies (it is never sent back to the model).
+   2. Replace old tool results and Kiwix passages with one-line stubs. The full text stays in the database and opens from the source chips.
+   3. If the context is still over the threshold, summarize the oldest turns (all but the last 4–6) into a **running summary** with the on-device model. This runs in the background after a reply finishes, so the user never waits for it.
+   4. If a single message is still too large, truncate it and say so.
+3. **Prompt layout** (stable to unstable, for cache reuse): system prompt → memory → running summary → recalled old turns → recent turns → new message. With LiteRT-LM this maps to a `Conversation` created with `systemInstruction` (system prompt, memory, summary) and `initialMessages` (recent turns).
+4. **Nothing is lost:** every message stays in the database exactly as written. Compaction only changes what the model sees. The chat screen shows a subtle "Earlier messages summarized" divider; tapping it shows the summary.
+5. **Context meter** (modeled on Claude Code's context panel): the model picker sheet shows how full the context is, broken down as system and memory, summary, messages, and sources, with a "Compact now" button and the auto-compact threshold.
+6. **Settings:** context size (4K/8K/16K/32K, limited by RAM), auto-compact on/off, and the number of recent turns kept verbatim.
+
 ## Project layout
 
 ```
@@ -170,9 +221,9 @@ app/src/main/
 Each step ends with a commit that compiles.
 
 1. Project skeleton, fonts, icons, theme, and the chat UI with fake replies.
-2. Room storage, chat list, settings screen.
-3. LiteRT-LM engine: model loading, GPU/CPU, streaming, stop, thinking toggle, presets.
-4. Kiwix: library, search, retrieval, source chips, article reader.
+2. Room storage, chat list (search, pinned, folders, temporary chats), settings screen.
+3. LiteRT-LM engine: model loading, GPU/CPU, streaming, stop, thinking toggle, presets, message actions, compaction and the context meter.
+4. Kiwix: library, search, retrieval, source chips, article reader; on-device tools and memory.
 5. Markdown and code blocks.
 6. Image attachments and voice input.
 7. llama.cpp engine (NDK build) for GGUF files, plus a benchmark screen.
