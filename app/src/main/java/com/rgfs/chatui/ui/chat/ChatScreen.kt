@@ -1,5 +1,6 @@
 package com.rgfs.chatui.ui.chat
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -769,8 +770,9 @@ private fun InputBar(
     // One pill, as in most chat apps: + on the left, the text, then the mic and a round Send
     // (Stop while a reply is written). Tools that are on sit above the text as small chips.
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         shape = RoundedCornerShape(28.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column {
