@@ -20,6 +20,9 @@ jobs:
           java-version: "21"
 
       - uses: android-actions/setup-android@v3
+        with:
+          # The default list includes "tools", which the SDK no longer has.
+          packages: platform-tools
 
       - name: SDK packages
         run: sdkmanager --install "platforms;android-37.2" "build-tools;36.0.0" "ndk;30.0.16248370" "cmake;4.1.2"
