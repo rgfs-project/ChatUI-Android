@@ -206,7 +206,7 @@ private fun CopyButton(text: String) {
         }
     }
     IconButton(onClick = {
-        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("code", text))) }
+        scope.launch { runCatching { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("code", text))) } }
         copied = true
     }) {
         Icon(

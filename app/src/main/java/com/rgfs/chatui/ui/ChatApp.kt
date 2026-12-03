@@ -253,24 +253,20 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit, onOp
                 onStop = viewModel::stop,
                 onRegenerate = viewModel::regenerate,
                 onEdit = viewModel::edit,
-                onAddModel = { pickModel.launch(arrayOf("*/*")) },
+                onAddModel = { launchOrSay({ pickModel.launch(arrayOf("*/*")) }, viewModel::showError) },
                 onSetThinking = { viewModel.setThinking(it) },
                 onDismissError = viewModel::dismissError,
                 onCompact = viewModel::compactNow,
                 onSetLibrary = { viewModel.setUseLibrary(it) },
-                onAddLibrary = { pickLibrary.launch(arrayOf("*/*")) },
+                onAddLibrary = { launchOrSay({ pickLibrary.launch(arrayOf("*/*")) }, viewModel::showError) },
                 onOpenSource = onOpenSource,
                 onRemember = viewModel::rememberSuggestion,
                 onDismissSuggestion = viewModel::dismissSuggestion,
                 onCamera = {
-                    try {
-                        takePhoto.launch(null)
-                    } catch (_: android.content.ActivityNotFoundException) {
-                        viewModel.showError("There's no camera app on this phone.")
-                    }
+                    launchOrSay({ takePhoto.launch(null) }, viewModel::showError, "There's no camera app on this phone.")
                 },
-                onPhotos = { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                onFiles = { pickFiles.launch(arrayOf("text/*", "image/*", "application/json", "application/xml", "application/octet-stream")) },
+                onPhotos = { launchOrSay({ pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, viewModel::showError) },
+                onFiles = { launchOrSay({ pickFiles.launch(arrayOf("text/*", "image/*", "application/json", "application/xml", "application/octet-stream")) }, viewModel::showError) },
                 onRemovePending = viewModel::removePending,
                 onShowError = viewModel::showError,
                 onSetWeb = { viewModel.setWebSearch(it) },
@@ -296,3 +292,17 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit, onOp
 
 /** Photos per message, as many as the model takes. */
 private const val MAX_PHOTOS = 4
+
+/**
+ * Opens another app (a file picker, the camera, a share sheet). A phone without one, or one that
+ * refuses, gets [missing] or the reason instead of a crash.
+ */
+internal fun launchOrSay(open: () -> Unit, say: (String) -> Unit, missing: String = "There's no app on this phone that can do that.") {
+    try {
+        open()
+    } catch (_: android.content.ActivityNotFoundException) {
+        say(missing)
+    } catch (e: RuntimeException) {
+        say("Couldn't open it: ${e.message ?: e.javaClass.simpleName}")
+    }
+}

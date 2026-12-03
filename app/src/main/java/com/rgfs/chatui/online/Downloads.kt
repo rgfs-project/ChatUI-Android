@@ -39,7 +39,7 @@ data class Download(
 class Downloads(private val context: Context, private val onFinished: (File) -> Unit) {
     private val manager = context.getSystemService(DownloadManager::class.java)
     private val prefs = context.getSharedPreferences("downloads", Context.MODE_PRIVATE)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.rgfs.chatui.util.Failures.logOnly)
     private var watcher: Job? = null
 
     private val _active = MutableStateFlow<List<Download>>(emptyList())

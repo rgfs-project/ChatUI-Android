@@ -1,5 +1,6 @@
 package com.rgfs.chatui.ui.settings
 
+import com.rgfs.chatui.util.Failures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,6 +56,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -72,19 +74,26 @@ class BenchmarkViewModel(engine: LlmEngine, private val benchmark: Benchmark, pr
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    private val failed = Failures.handler { _error.value = it; _running.value = false }
+
     fun run() {
         if (_running.value) return
         _running.value = true
         _error.value = null
-        viewModelScope.launch {
-            runCatching { benchmark.run() }
-                .onSuccess { store.add(it) }
-                .onFailure { _error.value = it.message ?: "The benchmark failed." }
-            _running.value = false
+        viewModelScope.launch(failed) {
+            try {
+                store.add(benchmark.run())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _error.value = e.message ?: "The benchmark failed."
+            } finally {
+                _running.value = false
+            }
         }
     }
 
-    fun clear() = viewModelScope.launch { store.clear() }
+    fun clear() = viewModelScope.launch(failed) { store.clear() }
 }
 
 @Composable

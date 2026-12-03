@@ -95,7 +95,7 @@ internal fun UserMessage(message: Message, canEdit: Boolean = false, onEdit: (St
                             listOfNotNull(
                                 MenuAction(stringResource(R.string.copy), R.drawable.ic_content_copy) {
                                     menu = false
-                                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("message", message.text))) }
+                                    scope.launch { runCatching { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("message", message.text))) } }
                                 },
                                 if (canEdit) {
                                     MenuAction(stringResource(R.string.edit), R.drawable.ic_edit) { menu = false; editing = true }

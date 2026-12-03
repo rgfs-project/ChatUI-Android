@@ -70,7 +70,7 @@ class ChatApplication : Application() {
         })
     }
 
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + com.rgfs.chatui.util.Failures.logOnly)
 
     /** Online add-ons are on. Off, nothing in the app opens a connection. */
     val online: StateFlow<Boolean> by lazy { settingsRepository.settings.map { it.online }.stateIn(appScope, SharingStarted.Eagerly, false) }
@@ -92,6 +92,6 @@ class ChatApplication : Application() {
         super.onCreate()
         onlineModels
         // Files of deleted chats and of last session's temporary chats.
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { runCatching { attachments.cleanUp() } }
+        CoroutineScope(SupervisorJob() + Dispatchers.IO + com.rgfs.chatui.util.Failures.logOnly).launch { runCatching { attachments.cleanUp() } }
     }
 }

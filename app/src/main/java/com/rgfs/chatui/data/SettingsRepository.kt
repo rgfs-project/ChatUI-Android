@@ -1,6 +1,10 @@
 package com.rgfs.chatui.data
 
 import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.emptyPreferences
+import java.io.IOException
+import kotlinx.coroutines.flow.catch
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -47,7 +51,11 @@ data class Settings(
     }
 }
 
-private val Context.dataStore by preferencesDataStore(name = "settings")
+// A damaged settings file is replaced with the defaults rather than stopping the app.
+private val Context.dataStore by preferencesDataStore(
+    name = "settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 class SettingsRepository(private val context: Context) {
     private object Keys {
@@ -68,7 +76,7 @@ class SettingsRepository(private val context: Context) {
         val serverUrl = stringPreferencesKey("server_url")
     }
 
-    val settings: Flow<Settings> = context.dataStore.data.map { prefs ->
+    val settings: Flow<Settings> = context.dataStore.data.catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }.map { prefs ->
         Settings(
             themeMode = prefs[Keys.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.System,
             dynamicColor = prefs[Keys.dynamicColor] ?: true,

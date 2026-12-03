@@ -1,5 +1,9 @@
 package com.rgfs.chatui.ui.settings
 
+import androidx.compose.material3.SnackbarHost
+import com.rgfs.chatui.ui.components.rememberMessageSnackbar
+import com.rgfs.chatui.util.Failures
+import com.rgfs.chatui.ui.launchOrSay
 import com.rgfs.chatui.memory.Memory
 import com.rgfs.chatui.data.MemoryEntity
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,29 +91,33 @@ class SettingsViewModel(
 ) : ViewModel() {
     val hasClaudeKey: StateFlow<Boolean> = secrets.saved.map { Secrets.CLAUDE_API_KEY in it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Secrets.CLAUDE_API_KEY in secrets.saved.value)
-    fun setOnline(enabled: Boolean) = viewModelScope.launch { settingsRepository.setOnline(enabled) }
-    fun setWifiOnly(enabled: Boolean) = viewModelScope.launch { settingsRepository.setWifiOnly(enabled) }
-    fun setServerUrl(url: String?) = viewModelScope.launch { settingsRepository.setServerUrl(url) }
-    fun saveClaudeKey(key: String) = viewModelScope.launch(Dispatchers.IO) { secrets.put(Secrets.CLAUDE_API_KEY, key) }
-    fun removeClaudeKey() = viewModelScope.launch(Dispatchers.IO) { secrets.remove(Secrets.CLAUDE_API_KEY) }
+    fun setOnline(enabled: Boolean) = viewModelScope.launch(failed) { settingsRepository.setOnline(enabled) }
+    fun setWifiOnly(enabled: Boolean) = viewModelScope.launch(failed) { settingsRepository.setWifiOnly(enabled) }
+    fun setServerUrl(url: String?) = viewModelScope.launch(failed) { settingsRepository.setServerUrl(url) }
+    fun saveClaudeKey(key: String) = viewModelScope.launch(Dispatchers.IO + failed) { secrets.put(Secrets.CLAUDE_API_KEY, key) }
+    fun removeClaudeKey() = viewModelScope.launch(Dispatchers.IO + failed) { secrets.remove(Secrets.CLAUDE_API_KEY) }
 
     val memories: StateFlow<List<MemoryEntity>> = memory.memories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    fun setUseMemory(enabled: Boolean) = viewModelScope.launch { settingsRepository.setUseMemory(enabled) }
-    fun addMemory(text: String) = viewModelScope.launch { memory.remember(text) }
-    fun updateMemory(id: Long, text: String) = viewModelScope.launch { memory.update(id, text) }
-    fun forget(id: Long) = viewModelScope.launch { memory.forget(id) }
-    fun forgetAll() = viewModelScope.launch { memory.forgetAll() }
+    fun setUseMemory(enabled: Boolean) = viewModelScope.launch(failed) { settingsRepository.setUseMemory(enabled) }
+    fun addMemory(text: String) = viewModelScope.launch(failed) { memory.remember(text) }
+    fun updateMemory(id: Long, text: String) = viewModelScope.launch(failed) { memory.update(id, text) }
+    fun forget(id: Long) = viewModelScope.launch(failed) { memory.forget(id) }
+    fun forgetAll() = viewModelScope.launch(failed) { memory.forgetAll() }
 
     val settings: StateFlow<Settings> =
         settingsRepository.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Settings())
     val libraries: StateFlow<List<ZimEntity>> = library.files
     val libraryAvailable: Boolean get() = library.available
 
+    /** Something that went wrong in Settings, shown once, or null. */
+    val error = MutableStateFlow<String?>(null)
+    private val failed = Failures.handler { error.value = it }
+
     /** A message about a library that couldn't be added, or null. */
     val libraryError = MutableStateFlow<String?>(null)
     val addingLibrary = MutableStateFlow(false)
 
-    fun addLibrary(uri: Uri) = viewModelScope.launch {
+    fun addLibrary(uri: Uri) = viewModelScope.launch(failed) {
         libraryError.value = null
         addingLibrary.value = true
         try {
@@ -124,22 +132,22 @@ class SettingsViewModel(
         }
     }
 
-    fun removeLibrary(file: ZimEntity) = viewModelScope.launch { library.remove(file) }
-    fun setLibraryEnabled(file: ZimEntity, enabled: Boolean) = viewModelScope.launch { library.setEnabled(file, enabled) }
+    fun removeLibrary(file: ZimEntity) = viewModelScope.launch(failed) { library.remove(file) }
+    fun setLibraryEnabled(file: ZimEntity, enabled: Boolean) = viewModelScope.launch(failed) { library.setEnabled(file, enabled) }
 
     /** Opens a library at its main page. */
-    fun openLibrary(file: ZimEntity, open: (Long, String, String) -> Unit) = viewModelScope.launch {
+    fun openLibrary(file: ZimEntity, open: (Long, String, String) -> Unit) = viewModelScope.launch(failed) {
         library.mainPage(file.id)?.let { open(file.id, it, file.title) }
     }
 
-    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settingsRepository.setThemeMode(mode) }
-    fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { settingsRepository.setDynamicColor(enabled) }
-    fun setUseGpu(enabled: Boolean) = viewModelScope.launch { settingsRepository.setUseGpu(enabled) }
-    fun setUseTools(enabled: Boolean) = viewModelScope.launch { settingsRepository.setUseTools(enabled) }
-    fun setContextTokens(tokens: Int) = viewModelScope.launch { settingsRepository.setContextTokens(tokens) }
-    fun setAutoCompact(enabled: Boolean) = viewModelScope.launch { settingsRepository.setAutoCompact(enabled) }
-    fun setRecentExchanges(count: Int) = viewModelScope.launch { settingsRepository.setRecentExchanges(count) }
-    fun deleteAllChats() = viewModelScope.launch { chatRepository.deleteAllChats() }
+    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch(failed) { settingsRepository.setThemeMode(mode) }
+    fun setDynamicColor(enabled: Boolean) = viewModelScope.launch(failed) { settingsRepository.setDynamicColor(enabled) }
+    fun setUseGpu(enabled: Boolean) = viewModelScope.launch(failed) { settingsRepository.setUseGpu(enabled) }
+    fun setUseTools(enabled: Boolean) = viewModelScope.launch(failed) { settingsRepository.setUseTools(enabled) }
+    fun setContextTokens(tokens: Int) = viewModelScope.launch(failed) { settingsRepository.setContextTokens(tokens) }
+    fun setAutoCompact(enabled: Boolean) = viewModelScope.launch(failed) { settingsRepository.setAutoCompact(enabled) }
+    fun setRecentExchanges(count: Int) = viewModelScope.launch(failed) { settingsRepository.setRecentExchanges(count) }
+    fun deleteAllChats() = viewModelScope.launch(failed) { chatRepository.deleteAllChats() }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -175,7 +183,10 @@ fun SettingsScreen(
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
     }
 
+    val errorMessage by viewModel.error.collectAsStateWithLifecycle()
+    val snackbar = rememberMessageSnackbar(errorMessage) { viewModel.error.value = null }
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             MediumFlexibleTopAppBar(
@@ -336,7 +347,7 @@ fun SettingsScreen(
             }
             item(key = "addZim") {
                 SegmentedListItem(
-                    onClick = { pickLibrary.launch(arrayOf("*/*")) },
+                    onClick = { launchOrSay({ pickLibrary.launch(arrayOf("*/*")) }, { viewModel.error.value = it }) },
                     enabled = viewModel.libraryAvailable && !addingLibrary,
                     shapes = ListItemDefaults.segmentedShapes(index = libraries.size, count = libraryCount),
                     colors = segmentColors(),

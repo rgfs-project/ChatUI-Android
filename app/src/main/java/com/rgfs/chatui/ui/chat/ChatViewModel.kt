@@ -1,5 +1,6 @@
 package com.rgfs.chatui.ui.chat
 
+import com.rgfs.chatui.util.Failures
 import android.graphics.Bitmap
 import android.net.Uri
 import com.rgfs.chatui.attachments.AttachmentException
@@ -213,6 +214,8 @@ class ChatViewModel(
     private val session = MutableStateFlow(Session())
     private val streaming = MutableStateFlow<Streaming?>(null)
     private val importProgress = MutableStateFlow<Float?>(null)
+    /** Any step that fails unexpectedly shows its message in the chat instead of crashing the app. */
+    private val failed = Failures.handler { error.value = it }
     private val error = MutableStateFlow<String?>(null)
     private val settings = settingsRepository.settings.stateIn(viewModelScope, SharingStarted.Eagerly, Settings())
     private var job: Job? = null
@@ -289,14 +292,14 @@ class ChatViewModel(
 
     init {
         // Load the last used model, unless the app already has it loaded.
-        viewModelScope.launch {
+        viewModelScope.launch(failed) {
             val saved = settingsRepository.settings.first()
             val model = saved.modelPath?.let(modelStore::find) ?: modelStore.models.value.singleOrNull()
             val loaded = (engine.state.value as? EngineState.Ready)?.model ?: (engine.state.value as? EngineState.Loading)?.model
             if (model != null && loaded?.path != model.path) engine.load(model, saved.useGpu, saved.contextTokens)
         }
         // Reload when the processor or the context size changes.
-        viewModelScope.launch {
+        viewModelScope.launch(failed) {
             settingsRepository.settings.map { it.useGpu to it.contextTokens }.distinctUntilChanged().drop(1).collect { (useGpu, tokens) ->
                 val model = state.value.model ?: return@collect
                 stop()
@@ -314,7 +317,7 @@ class ChatViewModel(
         val prompt = AttachmentPrompt.compose(typed, files, maxFileChars(current.contextTokens, files))
         pending.value = emptyList()
         error.value = null
-        job = viewModelScope.launch {
+        job = viewModelScope.launch(failed) {
             // The user comes first: summarizing can wait.
             compactJob?.cancelAndJoin()
             val s = session.value
@@ -348,7 +351,7 @@ class ChatViewModel(
     /** Copies picked files in and shows them in the composer until the message is sent. */
     fun attach(uris: List<Uri>) {
         val temporary = session.value.temporary
-        viewModelScope.launch {
+        viewModelScope.launch(failed) {
             attaching.update { it + 1 }
             try {
                 for (uri in uris) {
@@ -375,7 +378,7 @@ class ChatViewModel(
     /** A photo just taken with the camera. */
     fun attachPhoto(bitmap: Bitmap) {
         val temporary = session.value.temporary
-        viewModelScope.launch {
+        viewModelScope.launch(failed) {
             try {
                 pending.update { it + attachments.importPhoto(bitmap, temporary).copy(id = tempIds--) }
             } catch (e: Exception) {
@@ -387,7 +390,7 @@ class ChatViewModel(
     fun removePending(id: Long) {
         val file = pending.value.firstOrNull { it.id == id } ?: return
         pending.update { list -> list.filterNot { it.id == id } }
-        viewModelScope.launch { attachments.discard(file) }
+        viewModelScope.launch(failed) { attachments.discard(file) }
     }
 
     /** Replaces the last reply with a new one for the same question. */
@@ -401,7 +404,7 @@ class ChatViewModel(
         val prompt = AttachmentPrompt.compose(question.text, question.attachments, maxFileChars(current.contextTokens, question.attachments))
         val history = current.messages.subList(0, promptIndex).toTurns(current.contextTokens)
         error.value = null
-        job = viewModelScope.launch {
+        job = viewModelScope.launch(failed) {
             compactJob?.cancelAndJoin()
             val s = session.value
             if (s.temporary) {
@@ -423,7 +426,7 @@ class ChatViewModel(
         val prompt = AttachmentPrompt.compose(typed, message.attachments, maxFileChars(current.contextTokens, message.attachments))
         val history = current.messages.subList(0, index).toTurns(current.contextTokens)
         error.value = null
-        job = viewModelScope.launch {
+        job = viewModelScope.launch(failed) {
             compactJob?.cancelAndJoin()
             val s = session.value
             if (s.temporary) {
@@ -569,7 +572,7 @@ class ChatViewModel(
      */
     private fun compact(chatId: Long, force: Boolean) {
         if (compactJob?.isActive == true) return
-        compactJob = viewModelScope.launch {
+        compactJob = viewModelScope.launch(failed) {
             val ready = engine.state.value as? EngineState.Ready ?: return@launch
             val budget = Budget(ready.contextTokens)
             if (!force) {
@@ -640,7 +643,7 @@ class ChatViewModel(
         if (state.value.model?.path == model.path && state.value.engine !is EngineState.Failed) return
         stop()
         error.value = null
-        viewModelScope.launch {
+        viewModelScope.launch(failed) {
             settingsRepository.setModelPath(model.path)
             engine.load(model, settings.value.useGpu, settings.value.contextTokens)
         }
@@ -650,7 +653,7 @@ class ChatViewModel(
     fun importModel(uri: Uri) {
         if (importProgress.value != null) return
         error.value = null
-        viewModelScope.launch {
+        viewModelScope.launch(failed) {
             importProgress.value = 0f
             try {
                 val model = modelStore.import(uri) { importProgress.value = it }
@@ -666,12 +669,12 @@ class ChatViewModel(
         }
     }
 
-    fun setThinking(enabled: Boolean) = viewModelScope.launch { settingsRepository.setThinking(enabled) }
-    fun setUseLibrary(enabled: Boolean) = viewModelScope.launch { settingsRepository.setUseLibrary(enabled) }
-    fun setWebSearch(enabled: Boolean) = viewModelScope.launch { settingsRepository.setWebSearch(enabled) }
+    fun setThinking(enabled: Boolean) = viewModelScope.launch(failed) { settingsRepository.setThinking(enabled) }
+    fun setUseLibrary(enabled: Boolean) = viewModelScope.launch(failed) { settingsRepository.setUseLibrary(enabled) }
+    fun setWebSearch(enabled: Boolean) = viewModelScope.launch(failed) { settingsRepository.setWebSearch(enabled) }
 
     /** Adds a ZIM file the user picked to the offline library, and turns library search on. */
-    fun addLibrary(uri: Uri) = viewModelScope.launch {
+    fun addLibrary(uri: Uri) = viewModelScope.launch(failed) {
         error.value = null
         try {
             library.add(uri)
@@ -691,24 +694,24 @@ class ChatViewModel(
         error.value = null
     }
 
-    fun renameChat(id: Long, title: String) = viewModelScope.launch { repository.rename(id, title) }
-    fun setPinned(id: Long, pinned: Boolean) = viewModelScope.launch { repository.setPinned(id, pinned) }
-    fun moveToFolder(id: Long, folderId: Long?) = viewModelScope.launch { repository.moveToFolder(id, folderId) }
+    fun renameChat(id: Long, title: String) = viewModelScope.launch(failed) { repository.rename(id, title) }
+    fun setPinned(id: Long, pinned: Boolean) = viewModelScope.launch(failed) { repository.setPinned(id, pinned) }
+    fun moveToFolder(id: Long, folderId: Long?) = viewModelScope.launch(failed) { repository.moveToFolder(id, folderId) }
 
-    fun deleteChat(id: Long) = viewModelScope.launch {
+    fun deleteChat(id: Long) = viewModelScope.launch(failed) {
         if (streaming.value?.chatId == id) stop()
         if (compactingChatId.value == id) compactJob?.cancelAndJoin()
         if (session.value.chatId == id) newChat()
         repository.deleteChat(id)
     }
 
-    fun createFolder(name: String, thenMoveChat: Long? = null) = viewModelScope.launch {
+    fun createFolder(name: String, thenMoveChat: Long? = null) = viewModelScope.launch(failed) {
         val folderId = repository.createFolder(name)
         if (thenMoveChat != null) repository.moveToFolder(thenMoveChat, folderId)
     }
 
-    fun renameFolder(id: Long, name: String) = viewModelScope.launch { repository.renameFolder(id, name) }
-    fun deleteFolder(id: Long) = viewModelScope.launch { repository.deleteFolder(id) }
+    fun renameFolder(id: Long, name: String) = viewModelScope.launch(failed) { repository.renameFolder(id, name) }
+    fun deleteFolder(id: Long) = viewModelScope.launch(failed) { repository.deleteFolder(id) }
 
     /** The chat as the model reads it: user messages with their files quoted. */
     private fun List<Message>.toTurns(contextTokens: Int) = filterNot { it.streaming }.map {
@@ -750,7 +753,7 @@ class ChatViewModel(
     fun rememberSuggestion() {
         val offered = state.value.memorySuggestion ?: return
         dismissedSuggestions.update { it + offered.messageId }
-        viewModelScope.launch { memory.remember(offered.text) }
+        viewModelScope.launch(failed) { memory.remember(offered.text) }
     }
 
     fun dismissSuggestion() {

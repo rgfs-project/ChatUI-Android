@@ -80,15 +80,52 @@ object Markdown {
 
 private val fence = Regex("^ {0,3}(`{3,}|~{3,})\\s*([^`\\s]*)\\s*(.*)$")
 private val heading = Regex("^ {0,3}(#{1,6})(?:\\s+(.*?))?\\s*#*\\s*$")
-private val rule = Regex("^ {0,3}((\\*\\s*){3,}|(-\\s*){3,}|(_\\s*){3,})$")
+
+/**
+ * A thematic break: up to 3 spaces, then 3 or more of one of * - _, spaces allowed between.
+ * A loop, not a regex: a repeated regex group recurses once per character and a long line of
+ * dashes from a model would overflow the stack.
+ */
+private object rule {
+    fun matches(line: String): Boolean {
+        val indent = line.indexOfFirst { it != ' ' }
+        if (indent !in 0..3) return false
+        val mark = line[indent]
+        if (mark != '*' && mark != '-' && mark != '_') return false
+        var count = 0
+        for (i in indent until line.length) {
+            when (line[i]) {
+                mark -> count++
+                ' ', '\t' -> {}
+                else -> return false
+            }
+        }
+        return count >= 3
+    }
+}
 private val quote = Regex("^ {0,3}> ?(.*)$")
 private val bullet = Regex("^( *)([-*+])( +)(.*)$")
 private val ordered = Regex("^( *)(\\d{1,9})([.)])( +)(.*)$")
 private val emptyItem = Regex("^( *)([-*+]|\\d{1,9}[.)])$")
-private val tableDivider = Regex("^\\s*\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?\\s*$")
+
+/** A table's divider row, such as "| --- | :-: |". Checked cell by cell, for the same reason as [rule]. */
+private object tableDivider {
+    private val cell = Regex(":?-+:?")
+    fun matches(line: String): Boolean {
+        var t = line.trim()
+        if (t.startsWith('|')) t = t.substring(1)
+        if (t.endsWith('|')) t = t.dropLast(1)
+        if (t.isBlank()) return false
+        return t.split('|').all { cell.matches(it.trim()) }
+    }
+}
 private val task = Regex("^\\[([ xX])]\\s+(.*)$", RegexOption.DOT_MATCHES_ALL)
 
-private class BlockParser(private val lines: List<String>) {
+/** [depth] counts the quotes and lists this text sits in. */
+private class BlockParser(private val lines: List<String>, private val depth: Int = 0) {
+    /** Deeper quotes and lists stay plain text: each level is a recursive call when parsed and drawn. */
+    private val nests = depth < MAX_DEPTH
+
     private var i = 0
 
     fun parse(): List<Block> {
@@ -104,8 +141,8 @@ private class BlockParser(private val lines: List<String>) {
                     i++
                 }
                 rule.matches(line) -> { blocks += Block.Rule; i++ }
-                quote.matches(line) -> blocks += quoteBlock()
-                listStart(line) != null -> blocks += list()
+                nests && quote.matches(line) -> blocks += quoteBlock()
+                nests && listStart(line) != null -> blocks += list()
                 isTableStart(i) -> blocks += table()
                 else -> blocks += paragraph()
             }
@@ -145,7 +182,7 @@ private class BlockParser(private val lines: List<String>) {
             }
             i++
         }
-        return Block.Quote(BlockParser(inner).parse())
+        return Block.Quote(BlockParser(inner, depth + 1).parse())
     }
 
     private data class Marker(val indent: Int, val ordered: Boolean, val number: Int, val contentIndent: Int, val first: String, val delimiter: Char)
@@ -200,7 +237,7 @@ private class BlockParser(private val lines: List<String>) {
                 }
                 i++
             }
-            var blocks = BlockParser(body).parse()
+            var blocks = BlockParser(body, depth + 1).parse()
             var checked: Boolean? = null
             val lead = blocks.firstOrNull()
             if (lead is Block.Paragraph) {
@@ -270,7 +307,7 @@ private class BlockParser(private val lines: List<String>) {
 
     private fun startsBlock(at: Int): Boolean {
         val line = lines[at]
-        return fence.matches(line) || heading.matches(line) || rule.matches(line) || quote.matches(line) || isTableStart(at)
+        return fence.matches(line) || heading.matches(line) || rule.matches(line) || (nests && quote.matches(line)) || isTableStart(at)
     }
 
     private fun paragraph(): Block.Paragraph {
@@ -278,7 +315,7 @@ private class BlockParser(private val lines: List<String>) {
         while (i < lines.size) {
             val line = lines[i]
             if (line.isBlank()) break
-            if (text.isNotEmpty() && (startsBlock(i) || listStart(line)?.let { !it.ordered || it.number == 1 } == true)) break
+            if (text.isNotEmpty() && (startsBlock(i) || nests && listStart(line)?.let { !it.ordered || it.number == 1 } == true)) break
             if (text.isNotEmpty()) text.append('\n')
             text.append(if (line.endsWith("  ")) line.trim() + " " else line.trim())
             i++
@@ -457,3 +494,5 @@ private object InlineParser {
         return null
     }
 }
+
+private const val MAX_DEPTH = 12

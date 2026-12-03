@@ -29,7 +29,7 @@ import org.kiwix.libzim.Searcher
 @OptIn(ExperimentalCoroutinesApi::class)
 class KiwixLibrary(private val context: Context, private val dao: ZimDao) : OfflineLibrary {
     private val native = Dispatchers.IO.limitedParallelism(1)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.rgfs.chatui.util.Failures.logOnly)
 
     override val files: StateFlow<List<ZimEntity>> = dao.observeAll().stateIn(scope, SharingStarted.Eagerly, emptyList())
 

@@ -126,7 +126,7 @@ fun ReplyActions(message: Message, canRegenerate: Boolean, onRegenerate: () -> U
     Row(Modifier.offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(
             onClick = {
-                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("reply", message.text))) }
+                scope.launch { runCatching { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("reply", message.text))) } }
             },
             colors = colors,
         ) {
@@ -144,7 +144,7 @@ fun ReplyActions(message: Message, canRegenerate: Boolean, onRegenerate: () -> U
         IconButton(
             onClick = {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message.text)
-                context.startActivity(Intent.createChooser(send, shareTitle))
+                runCatching { context.startActivity(Intent.createChooser(send, shareTitle)) }
             },
             colors = colors,
         ) {

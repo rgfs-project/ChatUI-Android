@@ -7,7 +7,6 @@ package com.rgfs.chatui.ledger
  */
 object Grounding {
     private val citation = Regex("""\[\s*t(\d+)(?:\s*[-–]\s*t?(\d+))?\s*]""", RegexOption.IGNORE_CASE)
-    private val number = Regex("""\d+(?:[.,:/]\d+)*""")
     private val word = Regex("""[\p{L}][\p{L}\p{N}'’-]*""")
 
     fun citations(line: String): List<IntRange> = citation.findAll(line).map { m ->
@@ -27,7 +26,7 @@ object Grounding {
         val text = strip(line)
         val plainSource = source.replace(",", "")
         val lowerSource = source.lowercase()
-        if (number.findAll(text).any { it.value.replace(",", "") !in plainSource }) return false
+        if (numbers(text).any { it.replace(",", "") !in plainSource }) return false
         // Names: capitalized words. A sentence's first word is only checked when it doesn't look
         // like the verb a note usually starts with ("Asked", "Discussed", "Lists").
         for (sentence in text.split(Regex("""(?<=[.!?:;])\s+"""))) {
@@ -39,6 +38,29 @@ object Grounding {
         }
         return true
     }
+
+    /**
+     * Numbers as written: digits, with single separators between digit runs ("3.14", "1,800",
+     * "14:35", "3/5"). Scanned by hand: the equivalent regex recurses per group and overflows the
+     * stack on a long run such as "1.1.1.1…".
+     */
+    internal fun numbers(text: String): List<String> {
+        val out = mutableListOf<String>()
+        var i = 0
+        while (i < text.length) {
+            if (!text[i].isAsciiDigit()) { i++; continue }
+            val start = i
+            while (i < text.length && text[i].isAsciiDigit()) i++
+            while (i + 1 < text.length && text[i] in ".,:/" && text[i + 1].isAsciiDigit()) {
+                i++
+                while (i < text.length && text[i].isAsciiDigit()) i++
+            }
+            out += text.substring(start, i)
+        }
+        return out
+    }
+
+    private fun Char.isAsciiDigit() = this in '0'..'9'
 
     /** The line without its citations or list marker. */
     fun strip(line: String): String =

@@ -1,5 +1,8 @@
 package com.rgfs.chatui.ui.files
 
+import androidx.compose.material3.SnackbarHost
+import com.rgfs.chatui.ui.components.rememberMessageSnackbar
+import com.rgfs.chatui.util.Failures
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
@@ -60,25 +63,39 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 class FilesViewModel(private val attachments: Attachments) : ViewModel() {
+    /** A file that couldn't be deleted, or null. */
+    val error = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    private val failed = Failures.handler { error.value = it }
+
     val files: StateFlow<List<AttachmentInChat>> = attachments.all.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    fun delete(file: AttachmentEntity) = viewModelScope.launch { attachments.delete(file) }
+    fun delete(file: AttachmentEntity) = viewModelScope.launch(failed) { attachments.delete(file) }
 }
 
 /** Every file in saved chats: those replies created first, then those the user attached. */
 @Composable
 fun FilesScreen(viewModel: FilesViewModel, onBack: () -> Unit, onOpenChat: (Long) -> Unit) {
     val files by viewModel.files.collectAsStateWithLifecycle()
-    FilesContent(files, onBack, onOpenChat, { viewModel.delete(it) })
+    val errorMessage by viewModel.error.collectAsStateWithLifecycle()
+    FilesContent(files, onBack, onOpenChat, { viewModel.delete(it) }, errorMessage, { viewModel.error.value = null })
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun FilesContent(files: List<AttachmentInChat>, onBack: () -> Unit, onOpenChat: (Long) -> Unit, onDelete: (AttachmentEntity) -> Unit) {
+fun FilesContent(
+    files: List<AttachmentInChat>,
+    onBack: () -> Unit,
+    onOpenChat: (Long) -> Unit,
+    onDelete: (AttachmentEntity) -> Unit,
+    error: String? = null,
+    onErrorShown: () -> Unit = {},
+) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var open by remember { mutableStateOf<AttachmentEntity?>(null) }
     var confirmDelete by remember { mutableStateOf<AttachmentEntity?>(null) }
     val context = LocalContext.current
+    val snackbar = rememberMessageSnackbar(error, onErrorShown)
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             MediumFlexibleTopAppBar(
@@ -181,7 +198,7 @@ private fun LazyListScope.group(
     }
 }
 
-private fun share(context: Context, file: AttachmentEntity) {
+private fun share(context: Context, file: AttachmentEntity) = runCatching {
     val uri = FileProvider.getUriForFile(context, context.packageName + ".files", File(file.path))
     val send = Intent(Intent.ACTION_SEND)
         .setType(file.mime)

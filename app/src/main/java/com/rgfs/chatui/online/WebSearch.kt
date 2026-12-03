@@ -85,7 +85,8 @@ class WebSearch(private val fetch: (String) -> String = ::get) {
         fun target(href: String): String? {
             val link = if (href.startsWith("//")) "https:$href" else href
             val encoded = Regex("""[?&]uddg=([^&]+)""").find(link)?.groupValues?.get(1)
-            val url = encoded?.let { URLDecoder.decode(it, "UTF-8") } ?: link
+            // A broken escape ("%ZZ") is kept as written rather than decoded.
+            val url = encoded?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) } ?: link
             return url.takeIf { it.startsWith("http://") || it.startsWith("https://") }
         }
 

@@ -1,5 +1,6 @@
 package com.rgfs.chatui.ui.online
 
+import com.rgfs.chatui.util.Failures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -84,6 +85,7 @@ class DownloadsViewModel(
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
+    private val failed = Failures.handler { _message.value = it }
 
     private val _offers = MutableStateFlow<List<ZimOffer>?>(null)
     val zimOffers: StateFlow<List<ZimOffer>?> = _offers.asStateFlow()
@@ -105,11 +107,13 @@ class DownloadsViewModel(
             _message.value = "Not enough free storage: this needs ${gigabytes(size)}."
             return
         }
-        downloads.start(url, File(dir, name), title, wifiOnly = settings.value.wifiOnly)
+        // The phone's download manager can be turned off or refuse the request.
+        runCatching { downloads.start(url, File(dir, name), title, wifiOnly = settings.value.wifiOnly) }
+            .onFailure { _message.value = "Couldn't start the download: ${it.message ?: it.javaClass.simpleName}" }
     }
 
     fun search(query: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(failed) {
             _searching.value = true
             try {
                 _offers.value = catalog.search(query, language = Locale.getDefault().isO3Language.takeIf { it.isNotEmpty() })

@@ -102,13 +102,13 @@ internal fun DocumentViewer(title: String?, text: String, markdown: Boolean, onC
                         IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close)) }
                     },
                     actions = {
-                        IconButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("document", text))) } }) {
+                        IconButton(onClick = { scope.launch { runCatching { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("document", text))) } } }) {
                             Icon(painterResource(R.drawable.ic_content_copy), stringResource(R.string.copy))
                         }
                         IconButton(onClick = {
                             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
                             title?.let { send.putExtra(Intent.EXTRA_SUBJECT, it) }
-                            context.startActivity(Intent.createChooser(send, null))
+                            runCatching { context.startActivity(Intent.createChooser(send, null)) }
                         }) {
                             Icon(painterResource(R.drawable.ic_share), stringResource(R.string.share))
                         }

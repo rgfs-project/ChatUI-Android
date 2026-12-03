@@ -58,6 +58,11 @@ class LlamaEngine(private val nativeLibraryDir: String) : LlmEngine {
             _state.value = EngineState.Failed(model, "The model file is missing. Add it again from the model menu.")
             return@withContext
         }
+        // Anything else would reach llama.cpp's parser, where a bad file can stop the whole app.
+        if (!isGguf(File(model.path))) {
+            _state.value = EngineState.Failed(model, "This file isn't a GGUF model, or it's incomplete. Download it again.")
+            return@withContext
+        }
         if (!LlamaNative.ensureLoaded(nativeLibraryDir)) {
             _state.value = EngineState.Failed(model, "GGUF models need an arm64 phone; this build of the app has no llama.cpp for this processor.")
             return@withContext
@@ -195,3 +200,15 @@ class LlamaEngine(private val nativeLibraryDir: String) : LlmEngine {
         private const val DEFAULT_MIN_P = 0.05f
     }
 }
+
+/** The file starts with the GGUF magic and a version llama.cpp reads (2 or 3), and is big enough to hold a model. */
+internal fun isGguf(file: File): Boolean = runCatching {
+    if (file.length() < 1024) return@runCatching false
+    file.inputStream().use { input ->
+        val header = ByteArray(8)
+        if (input.read(header) != 8) return@runCatching false
+        val magic = header[0] == 'G'.code.toByte() && header[1] == 'G'.code.toByte() && header[2] == 'U'.code.toByte() && header[3] == 'F'.code.toByte()
+        val version = (header[4].toInt() and 0xFF) or ((header[5].toInt() and 0xFF) shl 8) or ((header[6].toInt() and 0xFF) shl 16) or ((header[7].toInt() and 0xFF) shl 24)
+        magic && version in 2..3
+    }
+}.getOrDefault(false)

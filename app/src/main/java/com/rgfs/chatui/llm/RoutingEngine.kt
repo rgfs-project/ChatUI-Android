@@ -24,7 +24,7 @@ class RoutingEngine(
     private val server: LlmEngine? = null,
 ) : LlmEngine {
     private val current = MutableStateFlow(liteRt)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + com.rgfs.chatui.util.Failures.logOnly)
 
     override val state: StateFlow<EngineState> =
         current.flatMapLatest { it.state }.stateIn(scope, SharingStarted.Eagerly, liteRt.state.value)
