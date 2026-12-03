@@ -70,6 +70,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.rgfs.chatui.R
 import kotlinx.coroutines.launch
 
@@ -84,8 +89,10 @@ fun ChatScreen(
     onSelectModel: (String) -> Unit,
     onSend: (String) -> Unit,
     onStop: () -> Unit,
+    onRegenerate: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
+    val speaker = rememberSpeaker()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val scope = rememberCoroutineScope()
 
@@ -99,6 +106,7 @@ fun ChatScreen(
     }
 
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+      CompositionLocalProvider(LocalSpeaker provides speaker) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
                 TopAppBar(
@@ -140,7 +148,7 @@ fun ChatScreen(
                         state = listState,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         // Room at the bottom so the last message can scroll above the floating input bar.
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 140.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -156,7 +164,11 @@ fun ChatScreen(
                                 Box(ReadingWidth) {
                                     when (message.role) {
                                         Role.User -> UserMessage(message)
-                                        Role.Assistant -> AssistantMessage(message)
+                                        Role.Assistant -> AssistantMessage(
+                                            message,
+                                            canRegenerate = i == state.messages.lastIndex && !state.isGenerating,
+                                            onRegenerate = onRegenerate,
+                                        )
                                     }
                                 }
                             }
@@ -190,10 +202,18 @@ fun ChatScreen(
                     isGenerating = state.isGenerating,
                     onSend = onSend,
                     onStop = onStop,
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).widthIn(max = MaxContentWidth),
+                    modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = MaxContentWidth),
+                )
+                Text(
+                    stringResource(R.string.disclaimer),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                 )
             }
         }
+      }
     }
 }
 
@@ -317,7 +337,7 @@ private fun UserMessage(message: Message) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AssistantMessage(message: Message) {
+private fun AssistantMessage(message: Message, canRegenerate: Boolean, onRegenerate: () -> Unit) {
     AnimatedContent(
         targetState = message.text.isEmpty() && message.streaming,
         label = "thinking",
@@ -333,11 +353,12 @@ private fun AssistantMessage(message: Message) {
                 )
             }
         } else {
-            Text(
-                message.text,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column(Modifier.fillMaxWidth()) {
+                Text(message.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth())
+                if (!message.streaming) {
+                    ReplyActions(message, canRegenerate, onRegenerate)
+                }
+            }
         }
     }
 }
@@ -352,20 +373,30 @@ private fun InputBar(
     val text = rememberTextFieldState()
     val haptics = LocalHapticFeedback.current
     val hasText = text.text.isNotBlank()
+    val attachLabel = stringResource(R.string.attach)
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(28.dp),
-        shadowElevation = 3.dp,
-        modifier = modifier.fillMaxWidth(),
-    ) {
+    // Attach sits in its own circle beside the pill, so the pill holds only what you type and the send button.
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        Surface(
+            onClick = { /* The attach sheet (camera, photos, files, Kiwix, thinking) arrives in steps 5 and 7. */ },
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = CircleShape,
+            shadowElevation = 3.dp,
+            modifier = Modifier.size(56.dp).semantics { contentDescription = attachLabel },
+        ) {
+            Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_add), contentDescription = null) }
+        }
+        Spacer(Modifier.size(8.dp))
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(28.dp),
+            shadowElevation = 3.dp,
+            modifier = Modifier.weight(1f),
+        ) {
         Row(
-            Modifier.padding(horizontal = 4.dp, vertical = 4.dp).heightIn(min = 56.dp),
+            Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
-            IconButton(onClick = { /* Attachments arrive in step 6. */ }, modifier = Modifier.padding(bottom = 4.dp)) {
-                Icon(painterResource(R.drawable.ic_add), stringResource(R.string.attach))
-            }
             TextField(
                 state = text,
                 modifier = Modifier.weight(1f),
@@ -389,7 +420,7 @@ private fun InputBar(
                     label = "trailing",
                 ) { action ->
                     when (action) {
-                        TrailingAction.Mic -> IconButton(onClick = { /* Voice input arrives in step 6. */ }) {
+                        TrailingAction.Mic -> FilledTonalIconButton(onClick = { /* Voice input arrives in step 7. */ }) {
                             Icon(painterResource(R.drawable.ic_mic), stringResource(R.string.voice_input))
                         }
                         TrailingAction.Send -> FilledIconButton(onClick = {
@@ -407,6 +438,7 @@ private fun InputBar(
             }
         }
     }
+}
 }
 
 private enum class TrailingAction { Mic, Send, Stop }

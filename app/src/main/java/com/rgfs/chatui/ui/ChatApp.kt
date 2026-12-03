@@ -132,6 +132,7 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit) {
                 onSelectModel = viewModel::selectModel,
                 onSend = viewModel::send,
                 onStop = viewModel::stop,
+                onRegenerate = viewModel::regenerate,
             )
         }
     }

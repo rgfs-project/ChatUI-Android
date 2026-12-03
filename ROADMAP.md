@@ -38,6 +38,8 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [x] Chat list layout: one left edge, 48dp rows, title + search button, chats grouped by time (Today, Yesterday, Previous 7/30 days, months), Settings fixed at the bottom
 - [x] Timestamps in the chat: date and time above the first message and after gaps of 30+ minutes
 - [x] Temporary chat toggle in the top bar of an empty chat
+- [x] Collapsible sections in the chat list; New chat highlighted while on an empty chat
+- [x] Input: attach button in its own circle beside the pill; tonal mic button
 - [x] Unit tests (Robolectric): saving, search, delete cascade, folder delete, titles, time groups
 - [ ] Moved to step 7: attachments table (it comes with image input)
 - [ ] Moved to Later: accent color picker for phones without dynamic color (they get the default palette for now)
@@ -49,11 +51,13 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [ ] GPU backend with CPU fallback
 - [ ] Streaming replies; Stop
 - [ ] Thinking toggle; collapsible reasoning with "Thought for Ns"
+- [ ] Activity timeline above a reply while it works: "Thought for 3s", "Searched Wikipedia (3 articles)", with check marks and a connecting line; collapses when done
+- [ ] A dot on a chat in the list while its reply is still being written
 - [ ] Per-model sampling presets (Gemma 4, Qwen3.5)
 - [ ] Each reply labeled with its model
-- [ ] Action row under each reply: Copy, Read aloud (on-device `TextToSpeech`), Share, ⋮ (Regenerate, Delete)
+- [x] Action row under each reply: Copy, Read aloud (on-device `TextToSpeech`), Share, ⋮ Regenerate on the last reply (built early, against the simulated replies)
 - [ ] Edit a sent message in place (Cancel / Send), then resend from there
-- [ ] One-line note above the input: "AI can make mistakes. Check important info."
+- [x] One-line note under the input: "AI on your phone can make mistakes. Check important info."
 - [ ] Fast-path context trimming (stub old tool results, drop oldest turns, last-resort truncation)
 - [ ] Progress indicator while a model loads; clear error messages
 - [ ] 📱 Measure speed and memory on the test phone (12 GB RAM): E2B and E4B, GPU and CPU
@@ -85,12 +89,16 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 
 ## Step 6: Rich replies
 - [ ] Own Markdown renderer (headings, lists, bold/italic, links, tables, quotes)
+- [ ] Code blocks as cards: header with language or title and a Copy button
+- [ ] Long documents a reply creates as cards with a title header that open full screen
 - [ ] Code blocks in Google Sans Code with highlighting and Copy
 - [ ] Tables that scroll sideways
 - [ ] Read aloud with Android `TextToSpeech`
 
 ## Step 7: Attachments and voice
 - [ ] Attachments table in Room (moved from step 2)
+- [ ] Attach sheet from the + button: Camera, Photos, Files tiles on top; below, Search offline library (Kiwix) and Think longer toggles
+- [ ] Attached files shown as chips under the message (type badge and name)
 - [ ] Photo picker; images resized with `ImageDecoder`
 - [ ] Images understood by Gemma 4 on the device
 - [ ] Text files attached into the prompt

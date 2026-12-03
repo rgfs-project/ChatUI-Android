@@ -45,6 +45,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import com.rgfs.chatui.R
 import com.rgfs.chatui.data.ChatListItem
 import com.rgfs.chatui.data.FolderEntity
@@ -79,6 +85,9 @@ fun ChatList(
     modifier: Modifier = Modifier,
 ) {
     val expandedFolders = remember { mutableStateMapOf<Long, Boolean>() }
+    val collapsed = remember { mutableStateMapOf<String, Boolean>() }
+    fun isCollapsed(key: String) = collapsed[key] == true
+    fun toggle(key: String) { collapsed[key] = !isCollapsed(key) }
     val groups = remember(chats) { groupByTime(chats.filter { !it.pinned && it.folderId == null }) }
 
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -100,7 +109,7 @@ fun ChatList(
             }
 
             item(key = "new") {
-                ListRow(selected = false, onClick = actions::onNewChat, icon = R.drawable.ic_edit_square, modifier = Modifier.height(RowHeight)) {
+                ListRow(selected = currentChatId == null && !temporary, onClick = actions::onNewChat, icon = R.drawable.ic_edit_square, modifier = Modifier.height(RowHeight)) {
                     Text(stringResource(R.string.new_chat), style = MaterialTheme.typography.labelLarge)
                 }
             }
@@ -112,11 +121,13 @@ fun ChatList(
 
             val pinned = chats.filter { it.pinned }
             if (pinned.isNotEmpty()) {
-                sectionHeader("pinned") { stringResource(R.string.pinned) }
-                items(pinned, key = { "p${it.id}" }) { ChatRow(it, it.id == currentChatId, actions) }
+                sectionHeader("pinned", isCollapsed("pinned"), { toggle("pinned") }) { stringResource(R.string.pinned) }
+                if (!isCollapsed("pinned")) {
+                    items(pinned, key = { "p${it.id}" }) { ChatRow(it, it.id == currentChatId, actions) }
+                }
             }
 
-            sectionHeader("folders", action = {
+            sectionHeader("folders", isCollapsed("folders"), { toggle("folders") }, action = {
                 IconButton(onClick = actions::onNewFolder) {
                     Icon(
                         painterResource(R.drawable.ic_add),
@@ -125,7 +136,7 @@ fun ChatList(
                     )
                 }
             }) { stringResource(R.string.folders) }
-            folders.forEach { folder ->
+            if (!isCollapsed("folders")) folders.forEach { folder ->
                 val inFolder = chats.filter { it.folderId == folder.id && !it.pinned }
                 val open = expandedFolders[folder.id] ?: inFolder.any { it.id == currentChatId }
                 item(key = "f${folder.id}") {
@@ -142,8 +153,11 @@ fun ChatList(
             }
 
             groups.forEach { (group, inGroup) ->
-                sectionHeader(group.toString()) { group.label() }
-                items(inGroup, key = { "r${it.id}" }) { ChatRow(it, it.id == currentChatId, actions) }
+                val key = group.toString()
+                sectionHeader(key, isCollapsed(key), { toggle(key) }) { group.label() }
+                if (!isCollapsed(key)) {
+                    items(inGroup, key = { "r${it.id}" }) { ChatRow(it, it.id == currentChatId, actions) }
+                }
             }
         }
 
@@ -261,25 +275,42 @@ private fun LazyListScope.searchResults(
     }
 }
 
+/**
+ * A section title. Tapping it folds the section away; the chevron shows which way.
+ */
 private fun LazyListScope.sectionHeader(
     key: String,
+    collapsed: Boolean,
+    onToggle: () -> Unit,
     action: (@Composable () -> Unit)? = null,
     label: @Composable () -> String,
 ) {
     item(key = "h$key") {
+        val rotation by animateFloatAsState(if (collapsed) -90f else 0f, label = "chevron")
+        val text = label()
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = RowInset + ContentStart, end = RowInset, top = 12.dp)
-                .heightIn(min = 36.dp),
+                .padding(start = RowInset, end = RowInset, top = 12.dp)
+                .heightIn(min = 40.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                label(),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
+            Row(
+                Modifier
+                    .clip(CircleShape)
+                    .clickable(onClickLabel = stringResource(if (collapsed) R.string.expand_section else R.string.collapse_section, text)) { onToggle() }
+                    .padding(start = ContentStart, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(
+                    painterResource(R.drawable.ic_keyboard_arrow_down),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 2.dp).size(18.dp).graphicsLayer { rotationZ = rotation },
+                )
+            }
+            Spacer(Modifier.weight(1f))
             action?.invoke()
         }
     }

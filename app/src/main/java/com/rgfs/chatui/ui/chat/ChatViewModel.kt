@@ -118,16 +118,38 @@ class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
                 chatId = s.chatId ?: repository.createChat(prompt).also { id -> session.update { it.copy(chatId = id) } }
                 repository.addMessage(chatId, "user", prompt)
             }
-            val owner = session.value
-            streaming.value = Message(STREAMING_ID, Role.Assistant, "", streaming = true, model = model)
-            try {
-                generateReply(prompt) { chunk ->
-                    streaming.update { it?.copy(text = it.text + chunk) }
-                }
-            } finally {
-                // Save whatever was written, also when the user pressed Stop.
-                withContext(NonCancellable) { finishReply(model, chatId, owner) }
+            reply(prompt, chatId, model)
+        }
+    }
+
+    /** Replaces the last reply with a new one for the same question. */
+    fun regenerate() {
+        val current = state.value
+        val last = current.messages.lastOrNull()
+        if (current.isGenerating || last == null || last.role != Role.Assistant) return
+        val prompt = current.messages.lastOrNull { it.role == Role.User }?.text ?: return
+        val model = modelName.value
+        job = viewModelScope.launch {
+            val s = session.value
+            if (s.temporary) {
+                session.update { it.copy(temporaryMessages = it.temporaryMessages.filterNot { m -> m.id == last.id }) }
+            } else {
+                repository.deleteMessage(last.id)
             }
+            reply(prompt, if (s.temporary) null else s.chatId, model)
+        }
+    }
+
+    private suspend fun reply(prompt: String, chatId: Long?, model: String) {
+        val owner = session.value
+        streaming.value = Message(STREAMING_ID, Role.Assistant, "", streaming = true, model = model)
+        try {
+            generateReply(prompt) { chunk ->
+                streaming.update { it?.copy(text = it.text + chunk) }
+            }
+        } finally {
+            // Save whatever was written, also when the user pressed Stop.
+            withContext(NonCancellable) { finishReply(model, chatId, owner) }
         }
     }
 
