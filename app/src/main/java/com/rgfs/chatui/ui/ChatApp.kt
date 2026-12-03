@@ -42,12 +42,14 @@ import com.rgfs.chatui.ui.chatlist.ChatListActions
 import com.rgfs.chatui.ui.chatlist.ChatListDialog
 import com.rgfs.chatui.ui.chatlist.ChatListDialogActions
 import com.rgfs.chatui.ui.chatlist.ChatListDialogHost
+import com.rgfs.chatui.ui.settings.MemoryScreen
 import com.rgfs.chatui.ui.settings.SettingsScreen
 import com.rgfs.chatui.ui.settings.SettingsViewModel
 import kotlinx.coroutines.launch
 
 private const val ROUTE_CHAT = "chat"
 private const val ROUTE_SETTINGS = "settings"
+private const val ROUTE_MEMORY = "memory"
 private const val ROUTE_ARTICLE = "article/{zimId}?path={path}&title={title}"
 
 private fun articleRoute(zimId: Long, path: String, title: String) =
@@ -56,11 +58,11 @@ private fun articleRoute(zimId: Long, path: String, title: String) =
 val AppViewModelFactory = viewModelFactory {
     initializer {
         val app = this[APPLICATION_KEY] as ChatApplication
-        ChatViewModel(app.chatRepository, app.llmEngine, app.modelStore, app.settingsRepository, app.ledger, app.compactor, app.offlineLibrary)
+        ChatViewModel(app.chatRepository, app.llmEngine, app.modelStore, app.settingsRepository, app.ledger, app.compactor, app.offlineLibrary, app.memory)
     }
     initializer {
         val app = this[APPLICATION_KEY] as ChatApplication
-        SettingsViewModel(app.settingsRepository, app.chatRepository, app.offlineLibrary)
+        SettingsViewModel(app.settingsRepository, app.chatRepository, app.offlineLibrary, app.memory)
     }
 }
 
@@ -84,7 +86,11 @@ fun ChatApp() {
                 onBack = { nav.popBackStack() },
                 onAllChatsDeleted = { chatViewModel.newChat() },
                 onOpenArticle = openArticle,
+                onOpenMemory = { nav.navigate(ROUTE_MEMORY) },
             )
+        }
+        composable(ROUTE_MEMORY) {
+            MemoryScreen(viewModel = viewModel(factory = AppViewModelFactory), onBack = { nav.popBackStack() })
         }
         composable(
             ROUTE_ARTICLE,
@@ -182,6 +188,8 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit, onOp
                 onSetLibrary = { viewModel.setUseLibrary(it) },
                 onAddLibrary = { pickLibrary.launch(arrayOf("*/*")) },
                 onOpenSource = onOpenSource,
+                onRemember = viewModel::rememberSuggestion,
+                onDismissSuggestion = viewModel::dismissSuggestion,
             )
         }
     }

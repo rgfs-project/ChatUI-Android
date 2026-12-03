@@ -23,6 +23,7 @@ import com.rgfs.chatui.llm.TokenEstimator
 import com.rgfs.chatui.ledger.Compactor
 import com.rgfs.chatui.ledger.Ledger
 import com.rgfs.chatui.kiwix.FakeLibrary
+import com.rgfs.chatui.memory.Memory
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -104,7 +105,7 @@ class ChatViewModelTest {
         runBlocking { SettingsRepository(context).setUseLibrary(false) }
         vm = ChatViewModel(
             repo, engine, ModelStore(context), SettingsRepository(context),
-            Ledger(db.ledgerDao()), Compactor(db.ledgerDao(), engine), library,
+            Ledger(db.ledgerDao()), Compactor(db.ledgerDao(), engine), library, Memory(db.memoryDao()),
         )
         // Keep the state flow running, as the screen does.
         collector = scope.launch { vm.state.collect {} }
@@ -244,6 +245,46 @@ class ChatViewModelTest {
         assertTrue(options.promptContext!!.contains("Appius Claudius Caecus"))
         assertEquals("1\tAqua_Appia\tAqua Appia", saved[1].sources)
         assertEquals("Aqua Appia", waitFor { it.messages.size == 2 && !it.isGenerating }.messages[1].sources.single().title)
+    }
+
+    @Test
+    fun memory_suggestionIsOffered_savedOnRemember_andReachesTheNextReply() {
+        waitFor { it.canSend }
+        vm.send("My name is Ada and I'm vegetarian. What should I cook tonight?")
+        val chatId = waitFor { it.currentChatId != null }.currentChatId!!
+        savedMessages(chatId, 2)
+        val offered = waitFor { it.memorySuggestion != null && !it.isGenerating }.memorySuggestion!!
+        assertEquals("My name is Ada and I'm vegetarian.", offered.text)
+        // The first reply had nothing to remember yet.
+        assertEquals(null, engine.calls.single().third.systemInstruction?.takeIf { "remember" in it })
+
+        vm.rememberSuggestion()
+        waitFor { it.memorySuggestion == null }
+        runBlocking { withTimeout(10_000) { db.memoryDao().observeAll().first { it.isNotEmpty() } } }
+
+        vm.send("Something quick, please.")
+        savedMessages(chatId, 4)
+        assertTrue(engine.calls.last().third.systemInstruction!!.contains("- My name is Ada and I'm vegetarian."))
+    }
+
+    @Test
+    fun memory_dismissedSuggestion_staysHidden_andMemoryOffSendsNothing() {
+        runBlocking {
+            Memory(db.memoryDao()).remember("I live in Lisbon.")
+            SettingsRepository(ApplicationProvider.getApplicationContext()).setUseMemory(false)
+        }
+        try {
+            waitFor { it.canSend }
+            vm.send("I prefer short answers.")
+            val chatId = waitFor { it.currentChatId != null }.currentChatId!!
+            savedMessages(chatId, 2)
+            waitFor { it.memorySuggestion != null && !it.isGenerating }
+            vm.dismissSuggestion()
+            waitFor { it.memorySuggestion == null }
+            assertFalse(engine.calls.single().third.systemInstruction.orEmpty().contains("Lisbon"))
+        } finally {
+            runBlocking { SettingsRepository(ApplicationProvider.getApplicationContext()).setUseMemory(true) }
+        }
     }
 
     @Test

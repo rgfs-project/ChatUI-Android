@@ -25,6 +25,8 @@ data class Budget(val contextTokens: Int, val replyReserve: Int = LlmEngine.REPL
     val recall: Int get() = available * 15 / 100
     /** Passages from the offline library. */
     val library: Int get() = available * 30 / 100
+    /** Pinned text (memory). */
+    val pinned: Int get() = available * 5 / 100
 }
 
 /** What the model is given for one reply. */
@@ -60,6 +62,8 @@ object WorkingViewBuilder {
         estimator: TokenEstimator,
         /** Context for this message only, such as library passages; it goes before recalled turns. */
         extraContext: String? = null,
+        /** L0: always first and never summarized, such as what the user asked the app to remember. */
+        pinned: String? = null,
     ): WorkingView {
         // Summaries of turns that no longer exist (the chat was cut short) are ignored.
         val valid = episodes.filter { it.toTurn <= history.size }.sortedBy { it.fromTurn }
@@ -67,7 +71,7 @@ object WorkingViewBuilder {
 
         val factLines = newestThatFit(facts.sortedBy { it.sourceTurn }, budget.facts, estimator) { factLine(it) }
         val episodeBlocks = newestThatFit(valid, budget.ledger, estimator) { episodeBlock(it) }
-        val system = buildString {
+        val ledgerSystem = buildString {
             if (factLines.isEmpty() && episodeBlocks.isEmpty()) return@buildString
             append(SYSTEM_INTRO)
             if (factLines.isNotEmpty()) {
@@ -80,6 +84,7 @@ object WorkingViewBuilder {
                 append(episodeBlocks.joinToString("\n\n"))
             }
         }.ifEmpty { null }
+        val system = listOfNotNull(pinned?.takeIf { it.isNotBlank() }, ledgerSystem).joinToString("\n\n").ifEmpty { null }
 
         val quoted = recall.filter { it.number <= coveredUpTo }.sortedBy { it.number }
         val quote = quoteThatFits(quoted, budget.recall, estimator)
@@ -108,8 +113,14 @@ object WorkingViewBuilder {
     }
 
     /** Tokens the chat would take as it stands, without its next message. */
-    fun estimate(history: List<Turn>, episodes: List<EpisodeEntity>, facts: List<FactEntity>, budget: Budget, estimator: TokenEstimator): Int =
-        build(history, "", episodes, facts, emptyList(), budget, estimator).estimatedTokens
+    fun estimate(
+        history: List<Turn>,
+        episodes: List<EpisodeEntity>,
+        facts: List<FactEntity>,
+        budget: Budget,
+        estimator: TokenEstimator,
+        pinned: String? = null,
+    ): Int = build(history, "", episodes, facts, emptyList(), budget, estimator, pinned = pinned).estimatedTokens
 
     fun factLine(fact: FactEntity): String = "- [${fact.type}] ${fact.subject}: ${Grounding.strip(fact.text)} (turn ${fact.sourceTurn})"
 

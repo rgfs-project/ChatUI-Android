@@ -2,7 +2,7 @@
 
 A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a commit that compiles. Items are ticked only once they are built and the app compiles. Items that also need testing on a real phone are marked 📱.
 
-**Status:** Step 4 done; step 5's library, retrieval, sources and reader done (tools and memory next). Step 3's in-place edit and the on-phone checks remain.
+**Status:** Steps 4 and 5 done; rich replies (step 6) next. Step 3's in-place edit and the on-phone checks remain.
 
 ## Planning
 - [x] Plan written ([PLAN.md](PLAN.md))
@@ -83,7 +83,7 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [x] Tests: grounding checks, note parsing and validation, extractive fallback, view building, recall ranking and time words, compaction against Room with a scripted model (blocks, chapters, fallback, facts), view model (Summarize now, then the next reply sees summaries and recall)
 - [ ] 📱 Check on the test phone: summary quality from Gemma 4 E2B, how long compaction takes
 
-## Step 5: Kiwix, tools and memory
+## Step 5: Kiwix, tools and memory ✅
 - [x] libkiwix integration (`org.kiwix:libkiwix` 2.7.0 from Maven Central, no NDK build); add `.zim` files with the file picker. Files stay where they are: the app keeps a read permission and opens them by file descriptor, so a 100 GB Wikipedia needs no copy
 - [x] Library manager in Settings: each file with its size and article count, a switch for searching it, Open (main page) and Remove; files without a search index are shown but can't be searched
 - [x] Automatic retrieval: the message's keywords searched across the enabled files, and the best-matching paragraphs of the top articles quoted before the message with numbered sources (30% of the context window at most)
@@ -96,8 +96,8 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [ ] Create-file tool (moved to step 7, with the Library screen for files replies create)
 - [x] Tool calls shown in the reply as activity rows ("Searched the library for “aqueducts”", "Read “Aqua Appia”"), saved with it (database version 5); articles it reads become source chips
 - [x] "Let the model use tools" setting (Gemma and Qwen models)
-- [ ] Memory: suggestions as chips the user saves; Memory screen in Settings
-- [x] Tests: calculator, each tool (results, errors as JSON, title instead of path, chat search), the view model saving tool activity; HTML to text, source encoding, retrieval (passage choice, numbering, budget, no match) against a fake library, view model (passages reach the model, sources saved, library off searches nothing)
+- [x] Memory: a "Remember …" chip under a message that says something about the user (name, preferences, "always answer in…"; never questions), saved only when tapped; Memory screen in Settings (switch, edit, forget, add, Forget everything); memories go first in the model's context, newest first, within 5% of the window; temporary chats never use them (database version 6)
+- [x] Tests: calculator, each tool (results, errors as JSON, title instead of path, chat search), the view model saving tool activity; HTML to text, source encoding, retrieval (passage choice, numbering, budget, no match) against a fake library, view model (passages reach the model, sources saved, library off searches nothing); memory suggestions, duplicates, the pinned layer, and the view model offering, saving and sending memories (and sending nothing when memory is off)
 - [ ] 📱 Check on the test phone: add a Wikipedia ZIM, search speed, answer quality with sources, the reader
 
 ## Step 6: Rich replies

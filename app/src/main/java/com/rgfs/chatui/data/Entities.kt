@@ -175,3 +175,11 @@ data class Source(val zimId: Long, val path: String, val title: String) {
             }
     }
 }
+
+/** Something the user asked the app to remember across chats, in their own words. */
+@Entity(tableName = "memories")
+data class MemoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val text: String,
+    val createdAt: Long,
+)

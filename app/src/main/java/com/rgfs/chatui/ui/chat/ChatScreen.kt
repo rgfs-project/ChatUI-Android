@@ -47,6 +47,8 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.SuggestionChipDefaults
+import androidx.compose.material3.SuggestionChip
 import com.rgfs.chatui.ui.components.MenuAction
 import com.rgfs.chatui.ui.components.ActionMenu
 import com.rgfs.chatui.data.Source
@@ -133,6 +135,8 @@ fun ChatScreen(
     onSetLibrary: (Boolean) -> Unit = {},
     onAddLibrary: () -> Unit = {},
     onOpenSource: (Source) -> Unit = {},
+    onRemember: () -> Unit = {},
+    onDismissSuggestion: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     var showContext by remember { mutableStateOf(false) }
@@ -240,6 +244,11 @@ fun ChatScreen(
                                             onOpenSource = onOpenSource,
                                         )
                                     }
+                                }
+                            }
+                            if (message.id == state.memorySuggestion?.messageId) {
+                                item(key = "remember${message.id}") {
+                                    Box(ReadingWidth) { RememberSuggestion(state.memorySuggestion.text, onRemember, onDismissSuggestion) }
                                 }
                             }
                             if (message.id == state.summarizedUpTo && i < state.messages.lastIndex) {
@@ -557,6 +566,22 @@ private fun AssistantMessage(message: Message, canRegenerate: Boolean, onRegener
                     }
                 }
             }
+        }
+    }
+}
+
+/** Offers to remember something the user said about themselves. Nothing is saved without a tap. */
+@Composable
+private fun RememberSuggestion(text: String, onRemember: () -> Unit, onDismiss: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        SuggestionChip(
+            onClick = onRemember,
+            label = { Text(stringResource(R.string.remember_suggestion, text), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            icon = { Icon(painterResource(R.drawable.ic_bookmark_add), contentDescription = null, modifier = Modifier.size(SuggestionChipDefaults.IconSize)) },
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        IconButton(onClick = onDismiss) {
+            Icon(painterResource(R.drawable.ic_close), stringResource(R.string.dismiss), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
     }
 }

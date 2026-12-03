@@ -30,6 +30,8 @@ data class Settings(
     val useLibrary: Boolean = true,
     /** Let models that support it call tools (library, chats, time, calculator). */
     val useTools: Boolean = true,
+    /** Give the model what the user asked it to remember. */
+    val useMemory: Boolean = true,
 ) {
     companion object {
         val CONTEXT_SIZES = listOf(4096, 8192, 16384, 32768)
@@ -51,6 +53,7 @@ class SettingsRepository(private val context: Context) {
         val recentExchanges = intPreferencesKey("recent_exchanges")
         val useLibrary = booleanPreferencesKey("use_library")
         val useTools = booleanPreferencesKey("use_tools")
+        val useMemory = booleanPreferencesKey("use_memory")
     }
 
     val settings: Flow<Settings> = context.dataStore.data.map { prefs ->
@@ -65,6 +68,7 @@ class SettingsRepository(private val context: Context) {
             recentExchanges = prefs[Keys.recentExchanges]?.takeIf { it in Settings.RECENT_EXCHANGES } ?: 3,
             useLibrary = prefs[Keys.useLibrary] ?: true,
             useTools = prefs[Keys.useTools] ?: true,
+            useMemory = prefs[Keys.useMemory] ?: true,
         )
     }
 
@@ -78,4 +82,5 @@ class SettingsRepository(private val context: Context) {
     suspend fun setRecentExchanges(count: Int) = context.dataStore.edit { it[Keys.recentExchanges] = count }
     suspend fun setUseLibrary(enabled: Boolean) = context.dataStore.edit { it[Keys.useLibrary] = enabled }
     suspend fun setUseTools(enabled: Boolean) = context.dataStore.edit { it[Keys.useTools] = enabled }
+    suspend fun setUseMemory(enabled: Boolean) = context.dataStore.edit { it[Keys.useMemory] = enabled }
 }

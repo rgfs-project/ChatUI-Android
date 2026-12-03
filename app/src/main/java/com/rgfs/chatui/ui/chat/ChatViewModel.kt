@@ -14,6 +14,8 @@ import com.rgfs.chatui.kiwix.OfflineLibrary
 import com.rgfs.chatui.kiwix.Retriever
 import com.rgfs.chatui.llm.ModelFamily
 import com.rgfs.chatui.tools.AppToolbox
+import com.rgfs.chatui.data.MemoryEntity
+import com.rgfs.chatui.memory.Memory
 import com.rgfs.chatui.data.Settings
 import com.rgfs.chatui.data.SettingsRepository
 import com.rgfs.chatui.llm.EngineState
@@ -55,6 +57,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class Role { User, Assistant }
+
+/** "Remember “I prefer metric units.”", offered under the message it came from. */
+data class MemorySuggestion(val messageId: Long, val text: String)
 
 data class Message(
     val id: Long,
@@ -109,6 +114,8 @@ data class ChatUiState(
     val libraries: List<ZimEntity> = emptyList(),
     /** Search the offline library before answering. */
     val useLibrary: Boolean = true,
+    /** A sentence of the user's last message worth remembering, offered under it. */
+    val memorySuggestion: MemorySuggestion? = null,
 ) {
     /** The Library chip shows once a library can be searched. */
     val hasLibrary: Boolean get() = libraries.any { it.enabled && it.hasFullText }
@@ -167,7 +174,9 @@ class ChatViewModel(
     private val ledger: Ledger,
     private val compactor: Compactor,
     private val library: OfflineLibrary,
+    private val memory: Memory,
 ) : ViewModel() {
+    private val dismissedSuggestions = MutableStateFlow(emptySet<Long>())
     private val retriever = Retriever(library)
     private val session = MutableStateFlow(Session())
     private val streaming = MutableStateFlow<Streaming?>(null)
@@ -193,8 +202,9 @@ class ChatViewModel(
         combine(session, savedMessages, streaming, title, ::ChatParts),
         combine(repository.chats, repository.folders, ::Pair),
         combine(engine.state, modelStore.models, importProgress, error, ::ModelParts),
-        combine(settings, ledgerSnapshot, compactingChatId, library.files, ::LedgerParts),
-    ) { parts, (chats, folders), model, (settings, snapshot, compactingId, libraries) ->
+        combine(settings, ledgerSnapshot, compactingChatId, library.files, combine(memory.memories, dismissedSuggestions, ::Pair), ::LedgerParts),
+    ) { parts, (chats, folders), model, (settings, snapshot, compactingId, libraries, memoryParts) ->
+        val (memories, dismissed) = memoryParts
         val s = parts.session
         val contextTokens = (model.engine as? EngineState.Ready)?.contextTokens ?: settings.contextTokens
         val base = if (s.temporary) s.temporaryMessages else parts.saved
@@ -215,11 +225,15 @@ class ChatViewModel(
             chats = chats,
             folders = folders,
             ledger = snapshot,
-            contextUsed = WorkingViewBuilder.estimate(base.toTurns(), snapshot.episodes, snapshot.facts, Budget(contextTokens), engine.estimator),
+            contextUsed = WorkingViewBuilder.estimate(
+                base.toTurns(), snapshot.episodes, snapshot.facts, Budget(contextTokens), engine.estimator,
+                pinned = if (settings.useMemory && !s.temporary) Memory.instruction(memories) else null,
+            ),
             contextTokens = contextTokens,
             compacting = compactingId != null && compactingId == s.chatId && !s.temporary,
             libraries = libraries,
             useLibrary = settings.useLibrary,
+            memorySuggestion = if (s.temporary || reply?.belongsTo(s) == true) null else suggestion(base, memories, dismissed),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChatUiState())
 
@@ -327,7 +341,8 @@ class ChatViewModel(
                 null
             }
             retrieval?.let { r -> streaming.update { it?.copy(message = it.message.copy(sources = r.sources)) } }
-            var view = chatId?.let { ledger.view(it, history, prompt, budget, engine.estimator, retrieval?.context) }
+            val pinned = pinnedFor(owner, budget)
+            var view = chatId?.let { ledger.view(it, history, prompt, budget, engine.estimator, retrieval?.context, pinned) }
             if (chatId != null && view != null && view.droppedTurns > 0 && settings.value.autoCompact) {
                 // The chat no longer fits: summarize its older turns first rather than drop them.
                 compactingChatId.value = chatId
@@ -336,7 +351,7 @@ class ChatViewModel(
                 } finally {
                     compactingChatId.value = null
                 }
-                view = ledger.view(chatId, history, prompt, budget, engine.estimator, retrieval?.context)
+                view = ledger.view(chatId, history, prompt, budget, engine.estimator, retrieval?.context, pinned)
             }
             val tools = if (settings.value.useTools && ready.model.family != ModelFamily.Other) {
                 val libraryOn = settings.value.useLibrary && library.files.value.any { it.enabled && it.hasFullText }
@@ -554,7 +569,37 @@ class ChatViewModel(
         val snapshot: LedgerSnapshot,
         val compactingChatId: Long?,
         val libraries: List<ZimEntity>,
+        val memory: Pair<List<MemoryEntity>, Set<Long>>,
     )
+
+    private fun suggestion(messages: List<Message>, memories: List<MemoryEntity>, dismissed: Set<Long>): MemorySuggestion? {
+        val last = messages.lastOrNull { it.role == Role.User } ?: return null
+        if (last.id in dismissed) return null
+        val text = Memory.suggest(last.text) ?: return null
+        if (memories.any { it.text.equals(text, ignoreCase = true) }) return null
+        return MemorySuggestion(last.id, text)
+    }
+
+    /** Saves the offered sentence to memory. */
+    fun rememberSuggestion() {
+        val offered = state.value.memorySuggestion ?: return
+        dismissedSuggestions.update { it + offered.messageId }
+        viewModelScope.launch { memory.remember(offered.text) }
+    }
+
+    fun dismissSuggestion() {
+        val offered = state.value.memorySuggestion ?: return
+        dismissedSuggestions.update { it + offered.messageId }
+    }
+
+    /** What the model is given from memory: the newest memories that fit their share. */
+    private suspend fun pinnedFor(owner: Session, budget: Budget): String? {
+        if (owner.temporary || !settings.value.useMemory) return null
+        val all = memory.all()
+        var kept = all
+        while (kept.isNotEmpty() && engine.estimator.estimate(Memory.instruction(kept).orEmpty()) > budget.pinned) kept = kept.drop(1)
+        return Memory.instruction(kept)
+    }
 
     private data class ModelParts(
         val engine: EngineState,

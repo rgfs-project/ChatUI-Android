@@ -8,6 +8,7 @@ import com.rgfs.chatui.kiwix.KiwixLibrary
 import com.rgfs.chatui.kiwix.OfflineLibrary
 import com.rgfs.chatui.ledger.Compactor
 import com.rgfs.chatui.ledger.Ledger
+import com.rgfs.chatui.memory.Memory
 import com.rgfs.chatui.llm.LiteRtEngine
 import com.rgfs.chatui.llm.LlmEngine
 import com.rgfs.chatui.llm.ModelStore
@@ -26,4 +27,5 @@ class ChatApplication : Application() {
 
     /** Offline libraries (Kiwix ZIM files). */
     val offlineLibrary: OfflineLibrary by lazy { KiwixLibrary(this, database.zimDao()) }
+    val memory by lazy { Memory(database.memoryDao()) }
 }

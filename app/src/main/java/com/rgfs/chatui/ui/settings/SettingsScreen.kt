@@ -1,5 +1,7 @@
 package com.rgfs.chatui.ui.settings
 
+import com.rgfs.chatui.memory.Memory
+import com.rgfs.chatui.data.MemoryEntity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.CancellationException
 import java.text.NumberFormat
@@ -74,7 +76,15 @@ class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     private val chatRepository: ChatRepository,
     private val library: OfflineLibrary,
+    private val memory: Memory,
 ) : ViewModel() {
+    val memories: StateFlow<List<MemoryEntity>> = memory.memories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    fun setUseMemory(enabled: Boolean) = viewModelScope.launch { settingsRepository.setUseMemory(enabled) }
+    fun addMemory(text: String) = viewModelScope.launch { memory.remember(text) }
+    fun updateMemory(id: Long, text: String) = viewModelScope.launch { memory.update(id, text) }
+    fun forget(id: Long) = viewModelScope.launch { memory.forget(id) }
+    fun forgetAll() = viewModelScope.launch { memory.forgetAll() }
+
     val settings: StateFlow<Settings> =
         settingsRepository.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Settings())
     val libraries: StateFlow<List<ZimEntity>> = library.files
@@ -124,6 +134,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onAllChatsDeleted: () -> Unit,
     onOpenArticle: (Long, String, String) -> Unit = { _, _, _ -> },
+    onOpenMemory: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val libraries by viewModel.libraries.collectAsStateWithLifecycle()
@@ -311,10 +322,22 @@ fun SettingsScreen(
             }
 
             section(R.string.settings_chats)
+            item(key = "memory") {
+                SegmentedListItem(
+                    onClick = onOpenMemory,
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+                    colors = segmentColors(),
+                    leadingContent = { Icon(painterResource(R.drawable.ic_bookmark_add), contentDescription = null) },
+                    supportingContent = { Text(stringResource(R.string.memory_summary)) },
+                    trailingContent = { Icon(painterResource(R.drawable.ic_keyboard_arrow_right), contentDescription = null) },
+                ) {
+                    Text(stringResource(R.string.memory))
+                }
+            }
             item(key = "deleteAll") {
                 SegmentedListItem(
                     onClick = { confirmDeleteAll = true },
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
                     colors = segmentColors(),
                     leadingContent = {
                         Icon(painterResource(R.drawable.ic_delete_forever), contentDescription = null, tint = MaterialTheme.colorScheme.error)
@@ -480,12 +503,12 @@ private fun ChoiceItem(
 /** Segmented groups sit on a container so they read as one group; the chosen theme uses the secondary container. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun segmentColors() = ListItemDefaults.colors(
+internal fun segmentColors() = ListItemDefaults.colors(
     containerColor = MaterialTheme.colorScheme.surfaceContainer,
     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
 )
 
-private fun LazyListScope.section(title: Int) {
+internal fun LazyListScope.section(title: Int) {
     item(key = "section$title") {
         Text(
             stringResource(title),

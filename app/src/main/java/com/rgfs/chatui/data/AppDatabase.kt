@@ -7,8 +7,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [FolderEntity::class, ChatEntity::class, MessageEntity::class, MessageFts::class, EpisodeEntity::class, FactEntity::class, ZimEntity::class],
-    version = 5,
+    entities = [FolderEntity::class, ChatEntity::class, MessageEntity::class, MessageFts::class, EpisodeEntity::class, FactEntity::class, ZimEntity::class, MemoryEntity::class],
+    version = 6,
     exportSchema = true,
     autoMigrations = [
         // 2: messages.reasoningMs for "Thought for Ns".
@@ -19,12 +19,15 @@ import androidx.room.RoomDatabase
         AutoMigration(from = 3, to = 4),
         // 5: the tools a reply used.
         AutoMigration(from = 4, to = 5),
+        // 6: memories.
+        AutoMigration(from = 5, to = 6),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun chatDao(): ChatDao
     abstract fun ledgerDao(): LedgerDao
     abstract fun zimDao(): ZimDao
+    abstract fun memoryDao(): MemoryDao
 
     companion object {
         fun create(context: Context): AppDatabase =

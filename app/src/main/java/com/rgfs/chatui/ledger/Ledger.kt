@@ -31,17 +31,18 @@ class Ledger(private val dao: LedgerDao) {
         budget: Budget,
         estimator: TokenEstimator,
         extraContext: String? = null,
+        pinned: String? = null,
         now: Long = System.currentTimeMillis(),
     ): WorkingView {
         val episodes = dao.activeEpisodes(chatId)
         val facts = dao.activeFacts(chatId)
         val covered = episodes.filter { it.toTurn <= history.size }
         val recall = if (covered.isEmpty()) emptyList() else recall(chatId, prompt, covered, facts, now)
-        return WorkingViewBuilder.build(history, prompt, episodes, facts, recall, budget, estimator, extraContext)
+        return WorkingViewBuilder.build(history, prompt, episodes, facts, recall, budget, estimator, extraContext, pinned)
     }
 
-    suspend fun estimate(chatId: Long, history: List<Turn>, budget: Budget, estimator: TokenEstimator): Int =
-        WorkingViewBuilder.estimate(history, dao.activeEpisodes(chatId), dao.activeFacts(chatId), budget, estimator)
+    suspend fun estimate(chatId: Long, history: List<Turn>, budget: Budget, estimator: TokenEstimator, pinned: String? = null): Int =
+        WorkingViewBuilder.estimate(history, dao.activeEpisodes(chatId), dao.activeFacts(chatId), budget, estimator, pinned)
 
     private suspend fun recall(chatId: Long, prompt: String, covered: List<EpisodeEntity>, facts: List<FactEntity>, now: Long): List<LedgerTurn> {
         val maxId = covered.maxOf { it.toMessageId }

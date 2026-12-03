@@ -36,6 +36,7 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performScrollToNode
 import com.rgfs.chatui.ui.chat.ChatUiState
 import com.rgfs.chatui.ui.chat.Message
+import com.rgfs.chatui.ui.chat.MemorySuggestion
 import com.rgfs.chatui.ui.chat.Role
 import com.rgfs.chatui.ui.chatlist.ChatList
 import com.rgfs.chatui.ui.chatlist.ChatListActions
@@ -237,6 +238,14 @@ class ScreenshotTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/searching_library.png")
     }
 
+    // A statement about the user: the Remember chip under it.
+    @Test fun rememberSuggestion() {
+        val question = Message(1, Role.User, "I'm vegetarian. What can I cook with chickpeas tonight?", createdAt = 1_793_000_000_000)
+        val reply = Message(2, Role.Assistant, "A chickpea curry is quick: onion, garlic, tomatoes, spices and a tin of chickpeas.", model = "Gemma 4 E2B", createdAt = 1_793_000_010_000)
+        chat(false, ChatUiState(engine = ready, currentChatId = 1, messages = listOf(question, reply), memorySuggestion = MemorySuggestion(1, "I'm vegetarian.")))
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/remember_suggestion.png")
+    }
+
     private object NoActions : ChatListActions {
         override fun onQueryChange(query: String) {}
         override fun onNewChat() {}
@@ -279,5 +288,15 @@ class TabletScreenshotTest {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Add ZIM file"))
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/settings_long_chats.png")
+        runBlocking {
+            val memory = (RuntimeEnvironment.getApplication() as ChatApplication).memory
+            memory.remember("My name is Ada.")
+            memory.remember("I'm vegetarian.")
+            memory.remember("I prefer metric units.")
+        }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Memory"))
+        compose.onNodeWithText("Memory").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("I'm vegetarian."), timeoutMillis = 10_000)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/memory.png")
     }
 }

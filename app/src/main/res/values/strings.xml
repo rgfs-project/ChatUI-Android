@@ -144,4 +144,20 @@
     <string name="adding_library">Adding library…</string>
     <string name="use_tools">Let the model use tools</string>
     <string name="use_tools_summary">Search the library and your chats, check the time, and calculate while answering. Gemma and Qwen models.</string>
+    <!-- Memory -->
+    <string name="remember_suggestion">Remember “%1$s”</string>
+    <string name="memory">Memory</string>
+    <string name="memory_summary">What the model knows about you in every chat</string>
+    <string name="use_memory">Use memory</string>
+    <string name="use_memory_summary">Give the model what you asked it to remember. Temporary chats never use it.</string>
+    <string name="memory_empty">Nothing saved yet. When you tell the model about yourself, tap Remember under your message.</string>
+    <string name="add_memory">Add a memory</string>
+    <string name="edit_memory">Edit memory</string>
+    <string name="memory_hint">For example: I prefer metric units</string>
+    <string name="forget">Forget</string>
+    <string name="forget_everything">Forget everything</string>
+    <string name="forget_everything_title">Forget everything?</string>
+    <string name="forget_everything_body">Every saved memory is deleted. Your chats stay.</string>
+    <string name="save">Save</string>
+    <string name="add">Add</string>
 </resources>
