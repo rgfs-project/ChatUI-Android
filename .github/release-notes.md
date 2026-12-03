@@ -1,5 +1,7 @@
 ChatUI for Android: language models on your phone, working offline.
 
+**New in 1.1:** voice mode (tap the waveform button to talk hands-free), a cleaner design with one-line settings and a one-row input bar, and a new app icon.
+
 **Which file:** almost every phone needs `ChatUI-…-arm64-v8a.apk`. The `x86_64` file is for emulators.
 
 **Install:** open the APK on the phone and allow installs from that source when Android asks. You need Android 8.0 or newer.
