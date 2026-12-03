@@ -7,10 +7,15 @@ import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import com.rgfs.chatui.data.ZimDao
 import com.rgfs.chatui.data.ZimEntity
+import com.rgfs.chatui.llm.ModelStore
+import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -51,15 +56,42 @@ class KiwixLibrary(private val context: Context, private val dao: ZimDao) : Offl
             release(uri)
             throw LibraryException("Choose a .zim file. “$name” isn't one.")
         }
+        // libzim reopens the file by path rather than reading the descriptor it's given, and Android
+        // won't let an app reopen someone else's non-media file that way. If that fails, copy the file
+        // into the app's own library folder, which it can always open, and keep the copy.
+        var stored = uri
         val opened = try {
             openArchive(uri)
         } catch (e: Exception) {
+            if (uri.scheme == "file") {
+                release(uri)
+                throw LibraryException("Couldn't open “$name”: ${e.message ?: e.javaClass.simpleName}")
+            }
+            val copy = try {
+                copyIn(uri, name)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (c: Exception) {
+                release(uri)
+                throw LibraryException("Couldn't copy “$name” into the app: ${c.message ?: c.javaClass.simpleName}")
+            }
             release(uri)
-            throw LibraryException("Couldn't open “$name”: ${e.message ?: e.javaClass.simpleName}")
+            stored = Uri.fromFile(copy)
+            try {
+                openArchive(stored)
+            } catch (o: Exception) {
+                copy.delete()
+                throw LibraryException("Couldn't open “$name”: ${o.message ?: o.javaClass.simpleName}")
+            }
+        }
+        dao.byUri(stored.toString())?.let {
+            runCatching { opened.archive.dispose() }
+            runCatching { opened.descriptor.close() }
+            return@withContext it
         }
         val archive = opened.archive
         val entity = ZimEntity(
-            uri = uri.toString(),
+            uri = stored.toString(),
             fileName = name,
             title = metadata(archive, "Title") ?: name.removeSuffix(".zim"),
             description = metadata(archive, "Description"),
@@ -142,6 +174,45 @@ class KiwixLibrary(private val context: Context, private val dao: ZimDao) : Offl
         open[id]?.let { return it.archive }
         val file = dao.all().firstOrNull { it.id == id } ?: return null
         return runCatching { openArchive(Uri.parse(file.uri)) }.getOrNull()?.also { open[id] = it }?.archive
+    }
+
+    private val copyProgress = MutableStateFlow<Float?>(null)
+    override val copying: StateFlow<Float?> = copyProgress
+
+    /** Copies a picked file into the app's library folder, reporting progress; removes a partial copy on failure. */
+    private suspend fun copyIn(uri: Uri, name: String): File = withContext(Dispatchers.IO) {
+        val dir = context.getExternalFilesDir("libraries")?.apply { mkdirs() } ?: throw LibraryException("No storage for libraries.")
+        val target = File(dir, name.replace('/', '_'))
+        val partial = File(dir, "${target.name}.part")
+        val size = context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
+        if (size > 0 && dir.usableSpace < size + 64L * 1024 * 1024) {
+            throw LibraryException("Not enough free space. It needs ${ModelStore.gigabytes(size)}.")
+        }
+        copyProgress.value = 0f
+        try {
+            val input = context.contentResolver.openInputStream(uri) ?: throw LibraryException("Couldn't read the file.")
+            input.use { src ->
+                partial.outputStream().use { out ->
+                    val buffer = ByteArray(1 shl 20)
+                    var copied = 0L
+                    while (true) {
+                        ensureActive()
+                        val n = src.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                        copied += n
+                        if (size > 0) copyProgress.value = (copied.toFloat() / size).coerceIn(0f, 1f)
+                    }
+                }
+            }
+            if (!partial.renameTo(target)) throw LibraryException("Couldn't save the copy.")
+            target
+        } catch (e: Throwable) {
+            partial.delete()
+            throw e
+        } finally {
+            copyProgress.value = null
+        }
     }
 
     private fun openArchive(uri: Uri): Open {

@@ -4,6 +4,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -125,6 +126,7 @@ class SettingsViewModel(
     /** A message about a library that couldn't be added, or null. */
     val libraryError = MutableStateFlow<String?>(null)
     val addingLibrary = MutableStateFlow(false)
+    val copyingLibrary: StateFlow<Float?> = library.copying
 
     fun addLibrary(uri: Uri) = viewModelScope.launch(failed) {
         libraryError.value = null
@@ -180,6 +182,7 @@ fun SettingsScreen(
     val libraries by viewModel.libraries.collectAsStateWithLifecycle()
     val libraryError by viewModel.libraryError.collectAsStateWithLifecycle()
     val addingLibrary by viewModel.addingLibrary.collectAsStateWithLifecycle()
+    val copying by viewModel.copyingLibrary.collectAsStateWithLifecycle()
     var removing by remember { mutableStateOf<ZimEntity?>(null) }
     // ZIM files have no registered MIME type, so the picker shows all files.
     val pickLibrary = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -274,11 +277,18 @@ fun SettingsScreen(
                 SettingRow(
                     title = stringResource(if (addingLibrary) R.string.adding_library else R.string.add_zim),
                     icon = R.drawable.ic_add,
-                    value = if (!viewModel.libraryAvailable) stringResource(R.string.library_unavailable) else null,
+                    value = when {
+                        !viewModel.libraryAvailable -> stringResource(R.string.library_unavailable)
+                        copying != null -> stringResource(R.string.copying_library, (copying!! * 100).toInt())
+                        else -> null
+                    },
                     enabled = viewModel.libraryAvailable && !addingLibrary,
                     onClick = { launchOrSay({ pickLibrary.launch(arrayOf("*/*")) }, { viewModel.error.value = it }) },
                 ) {
-                    if (addingLibrary) LoadingIndicator(Modifier.size(24.dp))
+                    if (addingLibrary) {
+                        copying?.let { CircularProgressIndicator(progress = { it }, modifier = Modifier.size(24.dp)) }
+                            ?: LoadingIndicator(Modifier.size(24.dp))
+                    }
                 }
             }
 

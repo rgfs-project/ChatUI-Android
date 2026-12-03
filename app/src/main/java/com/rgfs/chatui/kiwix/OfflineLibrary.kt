@@ -20,6 +20,9 @@ interface OfflineLibrary {
     /** False if the native library can't load on this device. */
     val available: Boolean
 
+    /** How far a picked file has been copied into the app, 0 to 1, or null when nothing is being copied. */
+    val copying: StateFlow<Float?> get() = NotCopying
+
     suspend fun add(uri: Uri): ZimEntity
     suspend fun remove(file: ZimEntity)
     suspend fun setEnabled(file: ZimEntity, enabled: Boolean)
@@ -36,3 +39,5 @@ interface OfflineLibrary {
     /** The path of a ZIM's main page, if it has one. */
     suspend fun mainPage(zimId: Long): String?
 }
+
+private val NotCopying: StateFlow<Float?> = kotlinx.coroutines.flow.MutableStateFlow(null)
