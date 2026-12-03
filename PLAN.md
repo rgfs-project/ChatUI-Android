@@ -175,9 +175,9 @@ Each step ends with a commit that compiles.
 - **APK size:** an estimated 40–60 MB. Models and ZIM files are separate downloads.
 - **Small models make more mistakes than Claude.** Kiwix retrieval and source citations help offset that.
 
-## Open questions
+## Decisions
 
-1. Is the app name and package `ChatUI` / `com.rgfs.chatui`?
-2. What is the minimum phone: 6 GB RAM (E2B default), or also 4 GB (Qwen3.5 0.8B)?
-3. Should the llama.cpp/GGUF engine be in v1, or later?
-4. Should the offline core (steps 1–6) be finished before any online add-on?
+1. **Name and package:** `ChatUI` / `com.rgfs.chatui`.
+2. **Minimum phone:** 6 GB RAM, with Gemma 4 E2B as the default model. On phones with 8 GB or more (the owner's test phone has 12 GB), the app suggests Gemma 4 E4B for better answers. 4 GB phones are not a target for v1.
+3. **llama.cpp/GGUF engine:** added in step 7, after the offline core works on LiteRT-LM.
+4. **Order:** the offline core (steps 1–6) comes before any online add-on.
