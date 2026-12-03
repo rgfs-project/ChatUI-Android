@@ -17,6 +17,12 @@ An offline-first AI chat app for Android. A model running on the phone answers q
    - **The reference screenshot (iOS) sets only the content and layout:** a clean top bar, the user's messages as bubbles, assistant replies as full-width text, and a bottom input area. On Android these become a `CenterAlignedTopAppBar`, a `ModalNavigationDrawer` for chats, and a bottom input bar built from a Material text field and icon buttons.
    - **Platform behavior:** dynamic color (Material You), edge-to-edge, predictive back, IME insets, haptics, ripples, system dialogs and share sheet, per-app language, and adaptive layouts for tablets and foldables.
    - **Accessibility:** 48 dp touch targets, TalkBack labels on every control, support for font scaling, and contrast that comes from Material's color roles.
+   - **AI-specific visuals follow Google's Gemini design principles** ([Illustrating the Gemini App](https://design.google/library/gemini-ai-visual-design)), in our own colors:
+     - **Gradients show the AI working.** Each has a sharp, almost opaque leading edge that diffuses at the tail and points the eye to what matters. Uses: the "thinking" indicator, a streaming reply as it arrives, and voice input. Colors come from the user's dynamic color scheme (primary → tertiary), not Gemini's brand colors.
+     - **Circles and rounded shapes.** Rounded containers and buttons from Material shapes. The thinking state is a soft, blurred Material shape that pulses.
+     - **Motion with purpose.** Every animation has a clear start and end that follows the user's action: anticipation, then release. A rippling radial gradient reacts to the voice level while listening. Gradients introduce new feature icons.
+     - **Soft and transparent.** Show what the model is doing (thinking, searching the Kiwix library, reading an article) with clear wording and gentle motion, so it never looks frozen. Errors are forgiving and say how to fix them.
+     - **Not copied:** the Gemini sparkle icon, its name, and its exact gradient palette.
 2. **Prefer native libraries.** Order of preference: the **Android platform**, then **Jetpack/AndroidX**, then **Google (Android-specific)** libraries, and only then third-party. A third-party library is used only when nothing native exists, and that choice is noted in this plan.
 
 ## Research: how Unsloth runs models locally
