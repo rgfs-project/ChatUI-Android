@@ -2,14 +2,42 @@
 
 A chat app that runs language models on your phone. Everything works offline: the model, your chats, and offline libraries such as Wikipedia. Online features are optional and off until you turn them on.
 
-- **On-device models.** LiteRT-LM (`.litertlm`, uses the GPU when it can) and llama.cpp (`.gguf`, CPU).
-- **Long chats that remember.** Older turns are summarized into a ledger of facts and episodes, so the model still knows what you told it 50 turns ago. See [docs/evaluation/compaction.md](docs/evaluation/compaction.md).
-- **Offline libraries.** Search ZIM files (Wikipedia, Stack Exchange, and more) through libkiwix. Replies cite their sources, and the articles open in a built-in reader.
-- **Rich replies.** Markdown, code with copy buttons, tables, and documents.
-- **Attachments and voice.** Pictures (for models that can see), text files, and speech input.
-- **Online add-ons, opt-in.** Claude with your own API key, your own OpenAI-compatible server, web search, and downloads of models and libraries.
+<p align="center">
+  <img src="docs/screenshots/chat.png" width="240" alt="A chat: the question in a bubble, the reply below it with a collapsed reasoning section and copy, read-aloud and share buttons">
+  <img src="docs/screenshots/library.png" width="240" alt="A reply about the first Roman aqueduct citing two Wikipedia articles from an offline library">
+  <img src="docs/screenshots/chat-dark.png" width="240" alt="The same chat in dark theme">
+</p>
+
+## Features
+
+- **Models on the phone.** LiteRT-LM (`.litertlm`, uses the GPU when it can) and llama.cpp (`.gguf`, on the CPU). Models that can reason get a **Think** button, and their reasoning folds away above the reply.
+- **Long chats that remember.** Older turns are summarized into a ledger of facts and episodes, so the model still knows what you told it 50 turns ago. In a test with a small model, it answered 6 of 6 questions about early turns, against 0 of 6 when old turns are simply dropped. See [docs/evaluation/compaction.md](docs/evaluation/compaction.md).
+- **Offline libraries.** Search ZIM files (Wikipedia, Stack Exchange and more) through libkiwix. Replies cite numbered sources, and the articles open in a built-in reader.
+- **Rich replies.** Markdown, code with syntax colours and a copy button, tables, and documents you can open, copy or share.
+- **Attachments and voice.** Pictures (for models that can see), text files, the camera, and speech input.
+- **Your chats, organized.** Search, pinned chats, folders, temporary chats that are never saved, and editing a sent message to ask again.
+- **Online add-ons, off by default.** Claude with your own API key, your own OpenAI-compatible server, web search, and downloads of models and libraries.
+- **Phones and tablets.** On a tablet or an unfolded foldable, the chat list stays open beside the chat.
 
 The design follows Material 3 Expressive. The build plan is in [PLAN.md](PLAN.md) and progress is in [ROADMAP.md](ROADMAP.md).
+
+## Screenshots
+
+| | | |
+|:-:|:-:|:-:|
+| <img src="docs/screenshots/chat-list.png" width="240" alt="The chat list with search, pinned chats, folders and chats grouped by day"> | <img src="docs/screenshots/attachments.png" width="240" alt="A photo and a text file attached to a question, and a file the reply created"> | <img src="docs/screenshots/document.png" width="240" alt="A reply containing a packing-list document card"> |
+| Chat list | Attachments | Documents |
+| <img src="docs/screenshots/edit.png" width="240" alt="A sent message being edited, with Cancel and Send"> | <img src="docs/screenshots/long-chat.png" width="240" alt="A divider marking where older turns are kept only as summaries"> | <img src="docs/screenshots/get-models.png" width="240" alt="The Get models screen with downloadable models and a download in progress"> |
+| Editing a message | A long chat, summarized | Get models |
+| <img src="docs/screenshots/catalog.png" width="240" alt="The Kiwix catalog in dark theme with Wikipedia libraries to download"> | | |
+| Offline library catalog | | |
+
+<p align="center">
+  <img src="docs/screenshots/tablet.png" width="720" alt="The tablet layout: the chat list in a sidebar beside the chat">
+  <br><em>Tablet layout</em>
+</p>
+
+The screenshots are drawn by the app's own test suite (`ScreenshotTest`), with the default colours rather than ones taken from a wallpaper.
 
 ## Install
 
