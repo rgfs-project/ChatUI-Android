@@ -12,6 +12,8 @@ class SamplingTest {
         assertEquals("Gemma3 1B", displayName("Gemma3-1B-IT_multi-prefill-seq_q4_ekv4096.litertlm"))
         assertEquals("Qwen3 0.6B", displayName("Qwen3-0.6B.litertlm"))
         assertEquals("Phi 4 Mini", displayName("phi-4-mini.litertlm"))
+        assertEquals("Qwen3 4B UD-Q4_K_XL", displayName("Qwen3-4B-UD-Q4_K_XL.gguf"))
+        assertEquals("SmolLM2 135M Q8_0", displayName("SmolLM2-135M-Instruct-Q8_0.gguf"))
     }
 
     @Test

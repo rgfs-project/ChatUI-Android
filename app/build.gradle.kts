@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -23,6 +25,23 @@ android {
         versionName = "0.1.0"
         // LiteRT-LM ships only these two; libkiwix's 32-bit builds would only add size.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        externalNativeBuild {
+            cmake {
+                // llama.cpp is for phones; emulators (x86_64) run LiteRT-LM only.
+                abiFilters("arm64-v8a")
+                // Always optimized: a debug build of llama.cpp is too slow to chat with.
+                arguments += "-DCMAKE_BUILD_TYPE=Release"
+                // A local llama.cpp checkout saves cloning it (set llama.dir in local.properties).
+                localProperty("llama.dir")?.let { arguments += "-DLLAMA_SOURCE_DIR=$it" }
+            }
+        }
+    }
+    ndkVersion = "30.0.16248370"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "4.1.2"
+        }
     }
 
     buildTypes {
@@ -42,6 +61,10 @@ android {
             all {
                 // Roborazzi writes screenshots to app/build/outputs/roborazzi when recording.
                 it.systemProperty("roborazzi.test.record", "true")
+                // LlamaHostTest: a desktop build of the llama.cpp bridge and a small GGUF model.
+                System.getenv("LLAMA_HOST_LIB")?.let { dir -> it.systemProperty("java.library.path", dir) }
+                System.getenv("LLAMA_TEST_MODEL")?.let { model -> it.environment("LLAMA_TEST_MODEL", model) }
+                System.getenv("LLAMA_EVAL_MODEL")?.let { model -> it.environment("LLAMA_EVAL_MODEL", model) }
             }
         }
     }
@@ -78,4 +101,11 @@ dependencies {
     testImplementation(libs.coroutines.test)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
+}
+
+/** A value from the untracked local.properties, or null. */
+fun localProperty(key: String): String? {
+    val file = rootProject.file("local.properties")
+    if (!file.exists()) return null
+    return Properties().apply { file.inputStream().use { load(it) } }.getProperty(key)
 }

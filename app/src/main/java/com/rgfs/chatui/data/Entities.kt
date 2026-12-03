@@ -164,7 +164,12 @@ data class ZimEntity(
 
 /** An article a reply drew on. */
 data class Source(val zimId: Long, val path: String, val title: String) {
+    /** A web page found by web search; [path] is its address. */
+    val isWeb: Boolean get() = zimId == WEB
+
     companion object {
+        const val WEB = -1L
+
         fun encode(sources: List<Source>): String? =
             sources.takeIf { it.isNotEmpty() }?.joinToString("\n") { "${it.zimId}\t${it.path}\t${it.title.replace('\n', ' ').replace('\t', ' ')}" }
 

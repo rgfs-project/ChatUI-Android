@@ -32,6 +32,14 @@ data class Settings(
     val useTools: Boolean = true,
     /** Give the model what the user asked it to remember. */
     val useMemory: Boolean = true,
+    /** Online add-ons (downloads, web search, Claude, a server). Off: the app never uses the network. */
+    val online: Boolean = false,
+    /** Search the web before answering (needs [online]). */
+    val webSearch: Boolean = false,
+    /** Download large files only over Wi-Fi. */
+    val wifiOnly: Boolean = true,
+    /** A ChatUI or OpenAI-compatible server on the network, or null. */
+    val serverUrl: String? = null,
 ) {
     companion object {
         val CONTEXT_SIZES = listOf(4096, 8192, 16384, 32768)
@@ -54,6 +62,10 @@ class SettingsRepository(private val context: Context) {
         val useLibrary = booleanPreferencesKey("use_library")
         val useTools = booleanPreferencesKey("use_tools")
         val useMemory = booleanPreferencesKey("use_memory")
+        val online = booleanPreferencesKey("online")
+        val webSearch = booleanPreferencesKey("web_search")
+        val wifiOnly = booleanPreferencesKey("wifi_only")
+        val serverUrl = stringPreferencesKey("server_url")
     }
 
     val settings: Flow<Settings> = context.dataStore.data.map { prefs ->
@@ -69,6 +81,10 @@ class SettingsRepository(private val context: Context) {
             useLibrary = prefs[Keys.useLibrary] ?: true,
             useTools = prefs[Keys.useTools] ?: true,
             useMemory = prefs[Keys.useMemory] ?: true,
+            online = prefs[Keys.online] ?: false,
+            webSearch = prefs[Keys.webSearch] ?: false,
+            wifiOnly = prefs[Keys.wifiOnly] ?: true,
+            serverUrl = prefs[Keys.serverUrl],
         )
     }
 
@@ -83,4 +99,8 @@ class SettingsRepository(private val context: Context) {
     suspend fun setUseLibrary(enabled: Boolean) = context.dataStore.edit { it[Keys.useLibrary] = enabled }
     suspend fun setUseTools(enabled: Boolean) = context.dataStore.edit { it[Keys.useTools] = enabled }
     suspend fun setUseMemory(enabled: Boolean) = context.dataStore.edit { it[Keys.useMemory] = enabled }
+    suspend fun setOnline(enabled: Boolean) = context.dataStore.edit { it[Keys.online] = enabled }
+    suspend fun setWebSearch(enabled: Boolean) = context.dataStore.edit { it[Keys.webSearch] = enabled }
+    suspend fun setWifiOnly(enabled: Boolean) = context.dataStore.edit { it[Keys.wifiOnly] = enabled }
+    suspend fun setServerUrl(url: String?) = context.dataStore.edit { if (url.isNullOrBlank()) it.remove(Keys.serverUrl) else it[Keys.serverUrl] = url }
 }

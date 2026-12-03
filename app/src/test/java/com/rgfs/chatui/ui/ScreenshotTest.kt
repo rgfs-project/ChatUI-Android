@@ -32,6 +32,8 @@ import com.rgfs.chatui.data.AttachmentInChat
 import com.rgfs.chatui.ui.chat.AttachSheetContent
 import com.rgfs.chatui.ui.chat.ListeningPanel
 import com.rgfs.chatui.ui.files.FilesContent
+import com.rgfs.chatui.benchmark.BenchmarkResult
+import com.rgfs.chatui.ui.settings.BenchmarkContent
 import androidx.compose.foundation.layout.padding
 import com.rgfs.chatui.ui.chat.ContextSheetContent
 import com.rgfs.chatui.data.EpisodeEntity
@@ -377,6 +379,21 @@ class ScreenshotTest {
         Thread.sleep(300)
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/files.png")
+    }
+
+    @Test fun benchmark() {
+        val day = 1_796_000_000_000L
+        val results = listOf(
+            BenchmarkResult("Qwen3 4B UD-Q4_K_XL", "llama.cpp", "CPU", 4096, 342, 61.4, 288, 11.8, 5_570.0, 3_120, day + 60_000),
+            BenchmarkResult("Gemma 4 E4B", "LiteRT-LM", "GPU", 4096, 331, 742.0, 301, 21.6, 450.0, 4_410, day),
+        )
+        compose.setContent {
+            ChatUITheme(themeMode = ThemeMode.Light, dynamicColor = false) {
+                BenchmarkContent("Qwen3 4B UD-Q4_K_XL", results, running = false, error = null, {}, {}, {})
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/benchmark.png")
     }
 
     private object NoActions : ChatListActions {

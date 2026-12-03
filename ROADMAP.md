@@ -2,7 +2,7 @@
 
 A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a commit that compiles. Items are ticked only once they are built and the app compiles. Items that also need testing on a real phone are marked 📱.
 
-**Status:** Steps 4 to 7 done; llama.cpp and the benchmark (step 8) next. Step 3's in-place edit and the on-phone checks remain.
+**Status:** Steps 4 to 8 done; online add-ons (step 9) next. Step 3's in-place edit and the on-phone checks remain.
 
 ## Planning
 - [x] Plan written ([PLAN.md](PLAN.md))
@@ -125,10 +125,10 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [ ] 📱 Check voice input and image understanding on the test phone
 
 ## Step 8: llama.cpp, benchmark and evaluation
-- [ ] llama.cpp built with the NDK (arm64-v8a); JNI bridge
-- [ ] `LlamaEngine`: load any GGUF (for example Unsloth `UD-Q4_K_XL`)
-- [ ] Benchmark screen: prefill and decode speed, time to first token, memory, for both engines
-- [ ] Compaction evaluation on the desktop: truncation vs rolling summary vs Ledger on long-chat questions
+- [x] llama.cpp (tag b12950) built with the NDK (arm64-v8a, CPU variants up to Armv9.2, KleidiAI); JNI bridge. Also builds on a desktop for tests (`LlamaHostTest`)
+- [x] `LlamaEngine`: load any GGUF (for example Unsloth `UD-Q4_K_XL`); keeps the chat in llama.cpp's context between replies; `<think>` reasoning shown as thinking. CPU only, no tools or images (those stay with LiteRT-LM)
+- [x] Benchmark screen: prefill and decode speed, time to first token, memory, for both engines; results kept to compare models
+- [x] Compaction evaluation on the desktop: truncation 0/6, rolling summary 3/6, Ledger 6/6 ([docs/evaluation/compaction.md](docs/evaluation/compaction.md))
 - [ ] 📱 Run the benchmark on the test phone
 
 ## Step 9: Online add-ons (optional, off by default)

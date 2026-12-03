@@ -136,6 +136,7 @@ fun SettingsScreen(
     onOpenArticle: (Long, String, String) -> Unit = { _, _, _ -> },
     onOpenMemory: () -> Unit = {},
     onOpenFiles: () -> Unit = {},
+    onOpenBenchmark: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val libraries by viewModel.libraries.collectAsStateWithLifecycle()
@@ -223,7 +224,7 @@ fun SettingsScreen(
                 SegmentedListItem(
                     checked = settings.useGpu,
                     onCheckedChange = { viewModel.setUseGpu(it) },
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3),
                     colors = segmentColors(),
                     leadingContent = { Icon(painterResource(R.drawable.ic_memory), contentDescription = null) },
                     supportingContent = { Text(stringResource(R.string.use_gpu_summary)) },
@@ -236,13 +237,25 @@ fun SettingsScreen(
                 SegmentedListItem(
                     checked = settings.useTools,
                     onCheckedChange = { viewModel.setUseTools(it) },
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3),
                     colors = segmentColors(),
                     leadingContent = { Icon(painterResource(R.drawable.ic_build), contentDescription = null) },
                     supportingContent = { Text(stringResource(R.string.use_tools_summary)) },
                     trailingContent = { Switch(checked = settings.useTools, onCheckedChange = null) },
                 ) {
                     Text(stringResource(R.string.use_tools))
+                }
+            }
+            item(key = "benchmark") {
+                SegmentedListItem(
+                    onClick = onOpenBenchmark,
+                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3),
+                    colors = segmentColors(),
+                    leadingContent = { Icon(painterResource(R.drawable.ic_speed), contentDescription = null) },
+                    supportingContent = { Text(stringResource(R.string.benchmark_summary)) },
+                    trailingContent = { Icon(painterResource(R.drawable.ic_keyboard_arrow_right), contentDescription = null) },
+                ) {
+                    Text(stringResource(R.string.benchmark))
                 }
             }
 

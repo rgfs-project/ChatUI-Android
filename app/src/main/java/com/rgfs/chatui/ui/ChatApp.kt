@@ -45,6 +45,8 @@ import com.rgfs.chatui.ui.chatlist.ChatListDialogActions
 import com.rgfs.chatui.ui.chatlist.ChatListDialogHost
 import com.rgfs.chatui.ui.files.FilesScreen
 import com.rgfs.chatui.ui.files.FilesViewModel
+import com.rgfs.chatui.ui.settings.BenchmarkScreen
+import com.rgfs.chatui.ui.settings.BenchmarkViewModel
 import com.rgfs.chatui.ui.settings.MemoryScreen
 import com.rgfs.chatui.ui.settings.SettingsScreen
 import com.rgfs.chatui.ui.settings.SettingsViewModel
@@ -53,6 +55,7 @@ import kotlinx.coroutines.launch
 private const val ROUTE_CHAT = "chat"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_MEMORY = "memory"
+private const val ROUTE_BENCHMARK = "benchmark"
 private const val ROUTE_FILES = "files"
 private const val ROUTE_ARTICLE = "article/{zimId}?path={path}&title={title}"
 
@@ -67,6 +70,10 @@ val AppViewModelFactory = viewModelFactory {
     initializer {
         val app = this[APPLICATION_KEY] as ChatApplication
         FilesViewModel(app.attachments)
+    }
+    initializer {
+        val app = this[APPLICATION_KEY] as ChatApplication
+        BenchmarkViewModel(app.llmEngine, app.benchmark, app.benchmarkStore)
     }
     initializer {
         val app = this[APPLICATION_KEY] as ChatApplication
@@ -96,6 +103,7 @@ fun ChatApp() {
                 onOpenArticle = openArticle,
                 onOpenMemory = { nav.navigate(ROUTE_MEMORY) },
                 onOpenFiles = { nav.navigate(ROUTE_FILES) },
+                onOpenBenchmark = { nav.navigate(ROUTE_BENCHMARK) },
             )
         }
         composable(ROUTE_FILES) {
@@ -107,6 +115,9 @@ fun ChatApp() {
                     nav.popBackStack(ROUTE_CHAT, inclusive = false)
                 },
             )
+        }
+        composable(ROUTE_BENCHMARK) {
+            BenchmarkScreen(viewModel = viewModel(factory = AppViewModelFactory), onBack = { nav.popBackStack() })
         }
         composable(ROUTE_MEMORY) {
             MemoryScreen(viewModel = viewModel(factory = AppViewModelFactory), onBack = { nav.popBackStack() })

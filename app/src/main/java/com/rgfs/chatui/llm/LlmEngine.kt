@@ -35,12 +35,25 @@ interface Toolbox {
     suspend fun run(name: String, arguments: String): Pair<String, ToolActivity>
 }
 
+/** How fast the last reply was, as the engine measured it. */
+data class GenerationStats(
+    val promptTokens: Int,
+    val promptTokensPerSecond: Double,
+    val replyTokens: Int,
+    val replyTokensPerSecond: Double,
+    /** From the request to the first token, in milliseconds; null if the engine doesn't say. */
+    val timeToFirstTokenMs: Double? = null,
+)
+
 /** Which processor runs the model. */
-enum class Backend { Gpu, Cpu }
+enum class Backend { Gpu, Cpu, Cloud }
 
 /** A model file the app can load. */
 data class LocalModel(val path: String, val name: String, val sizeBytes: Long) {
     val family: ModelFamily get() = ModelFamily.of(name)
+
+    /** A file on the phone, rather than an online model ("claude:…", "server:…"). */
+    val isFile: Boolean get() = path.startsWith("/")
 }
 
 sealed interface EngineState {
@@ -89,6 +102,12 @@ interface LlmEngine {
      * think. Cancelling stops the model.
      */
     suspend fun complete(system: String, prompt: String, maxOutputTokens: Int, sampling: Sampling? = null): String
+
+    /** Speeds measured during the last reply, or null if the engine can't tell. */
+    val lastStats: GenerationStats? get() = null
+
+    /** The runtime's name, for the benchmark ("LiteRT-LM", "llama.cpp"). */
+    val runtimeName: String get() = "LiteRT-LM"
 
     companion object {
         const val DEFAULT_CONTEXT_TOKENS = 4096

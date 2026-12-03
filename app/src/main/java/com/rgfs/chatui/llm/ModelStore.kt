@@ -15,15 +15,30 @@ import kotlin.coroutines.coroutineContext
 class ModelImportException(message: String) : Exception(message)
 
 /**
- * The model files on this phone. A picked file is copied into the app's own storage, because
+ * The models the app can use. A picked file is copied into the app's own storage, because
  * LiteRT-LM maps the model from a file path, and a picked document only gives a stream. The folder
- * is excluded from backups: models are gigabytes.
+ * is excluded from backups: models are gigabytes. Downloaded models land in the app's folder on
+ * shared storage ([downloadDir]), which is also private to the app. Online models (Claude, a
+ * server) are listed too while they're set up; their paths aren't files.
  */
 class ModelStore(private val context: Context) {
     private val dir = File(context.noBackupFilesDir, "models").apply { mkdirs() }
 
+    /** Where downloads are saved; null if shared storage isn't available. */
+    val downloadDir: File? get() = context.getExternalFilesDir("models")?.apply { mkdirs() }
+
+    private var remote: List<LocalModel> = emptyList()
     private val _models = MutableStateFlow(scan())
     val models: StateFlow<List<LocalModel>> = _models.asStateFlow()
+
+    /** The online models to offer, replacing the previous ones. */
+    fun setRemote(models: List<LocalModel>) {
+        remote = models
+        refresh()
+    }
+
+    /** Lists files that appeared (a finished download). */
+    fun rescan() = refresh()
 
     fun find(path: String): LocalModel? = _models.value.firstOrNull { it.path == path }
 
@@ -39,8 +54,8 @@ class ModelStore(private val context: Context) {
             }
         }
         val fileName = name?.let { File(it).name } ?: throw ModelImportException("Couldn't read the file's name.")
-        if (!fileName.endsWith(".$EXTENSION", ignoreCase = true)) {
-            throw ModelImportException("Choose a .$EXTENSION model file. “$fileName” isn't one.")
+        if (EXTENSIONS.none { fileName.endsWith(".$it", ignoreCase = true) }) {
+            throw ModelImportException("Choose a .litertlm or .gguf model file. “$fileName” isn't one.")
         }
         if (size > 0 && dir.usableSpace < size + FREE_SPACE_MARGIN) {
             throw ModelImportException("Not enough free storage. This model needs ${gigabytes(size)}.")
@@ -73,7 +88,7 @@ class ModelStore(private val context: Context) {
     }
 
     fun delete(model: LocalModel) {
-        File(model.path).delete()
+        if (model.isFile) File(model.path).delete()
         refresh()
     }
 
@@ -82,13 +97,14 @@ class ModelStore(private val context: Context) {
     }
 
     private fun scan(): List<LocalModel> =
-        dir.listFiles { f -> f.isFile && f.extension.equals(EXTENSION, ignoreCase = true) }
-            .orEmpty()
+        listOfNotNull(dir, downloadDir)
+            .flatMap { d -> d.listFiles { f -> f.isFile && EXTENSIONS.any { f.extension.equals(it, ignoreCase = true) } }.orEmpty().toList() }
             .map { LocalModel(path = it.path, name = displayName(it.name), sizeBytes = it.length()) }
-            .sortedBy { it.name.lowercase() }
+            .sortedBy { it.name.lowercase() } + remote
 
     companion object {
-        const val EXTENSION = "litertlm"
+        /** LiteRT-LM models, and GGUF models for llama.cpp. */
+        val EXTENSIONS = listOf("litertlm", "gguf")
         private const val FREE_SPACE_MARGIN = 200L shl 20
 
         fun gigabytes(bytes: Long): String = "%.1f GB".format(bytes / 1e9)

@@ -187,4 +187,20 @@
     <string name="delete_file_body">The file is removed from its chat too.</string>
     <string name="go_to_chat">Go to chat</string>
     <string name="files_summary">Attached files and files replies created</string>
+    <string name="benchmark">Benchmark</string>
+    <string name="benchmark_summary">Time the loaded model and compare models</string>
+    <string name="benchmark_intro">Runs the same prompt of about 300 words on the loaded model and times it. Load another model from the chat to compare. The run takes a minute or so; keep the screen open.</string>
+    <string name="benchmark_run">Run benchmark</string>
+    <string name="benchmark_running">Running…</string>
+    <string name="benchmark_no_model">Load a model in the chat first.</string>
+    <string name="benchmark_results">Results</string>
+    <string name="benchmark_clear">Clear results</string>
+    <string name="benchmark_reading">Reading</string>
+    <string name="benchmark_writing">Writing</string>
+    <string name="benchmark_first_word">First word</string>
+    <string name="benchmark_memory">Memory</string>
+    <string name="tokens_per_second">%1$s tok/s</string>
+    <string name="seconds_short">%1$s s</string>
+    <string name="megabytes_short">%1$s MB</string>
+    <string name="gigabytes_short">%1$s GB</string>
 </resources>

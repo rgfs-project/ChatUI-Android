@@ -6,6 +6,8 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.ExperimentalApi
+import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.ModelInfo
 import com.google.ai.edge.litertlm.OpenApiTool
@@ -40,7 +42,7 @@ import com.google.ai.edge.litertlm.Backend as LiteRtBackend
  * the next reply continues the same history under the same system instruction; anything else
  * (another chat, Regenerate, a new summary, Stop) starts a fresh conversation from the saved turns.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalApi::class)
 class LiteRtEngine(private val cacheDir: File) : LlmEngine {
     private val _state = MutableStateFlow<EngineState>(EngineState.NoModel)
     override val state: StateFlow<EngineState> = _state.asStateFlow()
@@ -57,6 +59,9 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
     private var conversationKey: ConversationKey? = null
 
     private data class ConversationKey(val system: String?, val history: List<Turn>, val sampling: Sampling?, val tools: List<String>)
+
+    @Volatile override var lastStats: GenerationStats? = null
+        private set
 
     /** Where the open conversation's tool calls report to; replaced for each reply. */
     @Volatile private var toolEvents: Channel<ReplyEvent>? = null
@@ -85,6 +90,8 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
             _state.value = EngineState.Failed(model, "This file isn't a LiteRT-LM model (${t.message ?: t.javaClass.simpleName}).")
             return@withContext
         }
+        // Records prefill and decode speeds for the benchmark; it only times what runs anyway.
+        runCatching { ExperimentalFlags.enableBenchmark = true }
         this@LiteRtEngine.contextTokens = if (modelLimit > 0) minOf(contextTokens, modelLimit) else contextTokens
         var lastError: Throwable? = null
         // With vision first when the model has it; if its encoder won't load, text alone is still useful.
@@ -164,6 +171,15 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
                 }
             }
             finished = true
+            lastStats = runCatching { open.getBenchmarkInfo() }.getOrNull()?.let { info ->
+                GenerationStats(
+                    promptTokens = info.lastPrefillTokenCount,
+                    promptTokensPerSecond = info.lastPrefillTokensPerSecond,
+                    replyTokens = info.lastDecodeTokenCount,
+                    replyTokensPerSecond = info.lastDecodeTokensPerSecond,
+                    timeToFirstTokenMs = info.timeToFirstTokenInSecond * 1000,
+                )
+            }
             val tokens = runCatching { open.getTokenCount() }.getOrDefault(0)
             if (tokens > 0) {
                 // Reasoning tokens would skew the ratio, so only plain replies calibrate.
