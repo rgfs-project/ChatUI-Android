@@ -1,0 +1,114 @@
+# ChatUI for Android: Roadmap
+
+A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a commit that compiles. Items are ticked only once they are built and the app compiles. Items that also need testing on a real phone are marked 📱.
+
+**Status:** Step 1 done. Next: Step 2.
+
+## Planning
+- [x] Plan written ([PLAN.md](PLAN.md))
+- [x] Runtime chosen: LiteRT-LM first, llama.cpp second
+- [x] Design rules: Material 3 Expressive as Google documents it, native libraries first
+- [x] Features from the ChatUI server chosen
+- [x] Long-chat compaction researched and designed (Ledger)
+
+## Step 1: Skeleton and chat UI ✅
+- [x] Gradle project (AGP 9.5, Kotlin 2.5, compileSdk 37.2, minSdk 26)
+- [x] Material 3 Expressive theme: dynamic color, expressive motion scheme
+- [x] Google Sans Flex and Google Sans Code bundled; Material Symbols Rounded icons
+- [x] Top app bar: menu, model picker, New chat
+- [x] Chat list in a modal wide navigation rail
+- [x] User bubbles, full-width assistant text
+- [x] Loading indicator while waiting for the first token
+- [x] Floating pill input bar: attach, text, mic / Send / Stop
+- [x] Jump-to-bottom button
+- [x] Simulated streaming replies
+- [ ] 📱 Check on a real phone: layout, keyboard, edge-to-edge, dark mode
+
+## Step 2: Storage, chat list, settings
+- [ ] Room database: chats, messages (append-only log), attachments
+- [ ] Chats saved and reopened; auto-title from the first message
+- [ ] Rename and delete (in the chat list)
+- [ ] Search across chats (Room FTS4)
+- [ ] Pinned chats
+- [ ] Folders (projects)
+- [ ] Temporary chats: never saved, excluded from search and memory
+- [ ] Settings screen: theme (system/light/dark), dynamic color or accent
+- [ ] DataStore for settings
+- [ ] Large-screen layout: permanent expanded rail on tablets and foldables
+
+## Step 3: On-device model (LiteRT-LM)
+- [ ] `LlmEngine` interface; `LiteRtEngine` implementation
+- [ ] Load a `.litertlm` model through the system file picker
+- [ ] GPU backend with CPU fallback
+- [ ] Streaming replies; Stop
+- [ ] Thinking toggle; collapsible reasoning with "Thought for Ns"
+- [ ] Per-model sampling presets (Gemma 4, Qwen3.5)
+- [ ] Each reply labeled with its model
+- [ ] Message actions in a floating toolbar: Copy, Edit and resend, Regenerate, Delete, Share
+- [ ] Fast-path context trimming (stub old tool results, drop oldest turns, last-resort truncation)
+- [ ] Progress indicator while a model loads; clear error messages
+- [ ] 📱 Measure speed and memory on the test phone (12 GB RAM): E2B and E4B, GPU and CPU
+
+## Step 4: Long chats (Ledger compaction)
+- [ ] Token counting with the engine's tokenizer; budget calculation
+- [ ] Working view builder: pinned → facts → ledger → recall → recent → new message
+- [ ] Episode summaries: written once per block of old turns, with turn ranges and time, never edited
+- [ ] Fact sheet: typed facts with source turns; newer facts supersede older ones
+- [ ] Chapters: merge old episodes, written from the raw turns
+- [ ] Recall: full-text search over individual turns, with facts added to the search keys; time words ("earlier", "yesterday")
+- [ ] Background compaction after a reply when above 75% of the budget
+- [ ] Checks against small-model errors: citations inside the block; names, numbers and dates must appear in the source; extractive fallback
+- [ ] "Summarized up to here" divider, with summaries and links to the original turns
+- [ ] Context meter with a breakdown and Compact now
+- [ ] Settings: context size, auto-compact, recent turns kept
+
+## Step 5: Kiwix, tools and memory
+- [ ] libkiwix integration; add `.zim` files with the file picker
+- [ ] Library manager: list, remove, file sizes
+- [ ] Automatic retrieval: search ZIM files and pass the best passages before the model answers
+- [ ] `kiwix_search` and `kiwix_read` tools, with repair of malformed tool calls
+- [ ] 📚 Source chips on answers
+- [ ] Offline article reader
+- [ ] Kiwix toggle in the input bar
+- [ ] Other tools: search earlier chats, time, calculator, create file
+- [ ] Tool calls shown as chips
+- [ ] Memory: suggestions as chips the user saves; Memory screen in Settings
+
+## Step 6: Rich replies
+- [ ] Own Markdown renderer (headings, lists, bold/italic, links, tables, quotes)
+- [ ] Code blocks in Google Sans Code with highlighting and Copy
+- [ ] Tables that scroll sideways
+- [ ] Read aloud with Android `TextToSpeech`
+
+## Step 7: Attachments and voice
+- [ ] Photo picker; images resized with `ImageDecoder`
+- [ ] Images understood by Gemma 4 on the device
+- [ ] Text files attached into the prompt
+- [ ] Library screen: attachments and files created by replies
+- [ ] Voice input with Android's on-device `SpeechRecognizer`
+- [ ] Listening animation: rippling gradient that follows the voice level
+- [ ] 📱 Check voice input and image understanding on the test phone
+
+## Step 8: llama.cpp, benchmark and evaluation
+- [ ] llama.cpp built with the NDK (arm64-v8a); JNI bridge
+- [ ] `LlamaEngine`: load any GGUF (for example Unsloth `UD-Q4_K_XL`)
+- [ ] Benchmark screen: prefill and decode speed, time to first token, memory, for both engines
+- [ ] Compaction evaluation on the desktop: truncation vs rolling summary vs Ledger on long-chat questions
+- [ ] 📱 Run the benchmark on the test phone
+
+## Step 9: Online add-ons (optional, off by default)
+- [ ] Model downloads from Hugging Face with `DownloadManager`
+- [ ] Kiwix catalog and ZIM downloads
+- [ ] Web search toggle (DuckDuckGo; reads the pages)
+- [ ] Claude: API key in Android Keystore; Claude in the model picker; Kiwix and web tools available to it
+- [ ] Connect to a ChatUI server (or any OpenAI-compatible server) on the LAN
+
+## Step 10: Release
+- [ ] GitHub Actions workflow that builds the APK
+- [ ] README: install, getting models and ZIM files, licences (fonts OFL, icons Apache-2.0)
+- [ ] Accessibility pass: TalkBack labels, 48 dp touch targets, font scaling
+
+## Later
+- [ ] Interactive ` ```ui ` blocks compatible with the ChatUI server
+- [ ] Export and import chats in the ChatUI server's Markdown/ZIP format
+- [ ] Semantic search with EmbeddingGemma (Kiwix and chat recall)

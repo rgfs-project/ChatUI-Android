@@ -154,47 +154,79 @@ Source: [rgfs-project/ChatUI](https://github.com/rgfs-project/ChatUI), a self-ho
 | Reasoning shown separately ("Thought for 12s"), Think toggle | Collapsible thinking section with duration; Think toggle in the input bar | 3 |
 | Stop, regenerate, edit and resend, delete a turn | Long-press a message for a floating toolbar: Copy, Edit, Regenerate, Delete, Share | 3 |
 | Per-message model choice | Model picker in the top bar; each reply labeled with its model | 3 |
-| Markdown, highlighted code, tables (copy as rows), math | Our Compose Markdown renderer; code highlighting; tables scroll sideways; math rendered as text | 5 |
-| Read aloud | Android `TextToSpeech` (offline voices) | 5 |
-| Attach images, audio and text files | Photo picker and file picker; text files go into the prompt | 6 |
-| Dictation | Android on-device `SpeechRecognizer` | 6 |
+| Markdown, highlighted code, tables (copy as rows), math | Our Compose Markdown renderer; code highlighting; tables scroll sideways; math rendered as text | 6 |
+| Read aloud | Android `TextToSpeech` (offline voices) | 6 |
+| Attach images, audio and text files | Photo picker and file picker; text files go into the prompt | 7 |
+| Dictation | Android on-device `SpeechRecognizer` | 7 |
 | Search across chats and files | Search in the chat list (Room full-text search, FTS4) | 2 |
 | Pinned chats, projects (folders) | Pin and folders in the chat list | 2 |
 | Temporary chats | "Temporary chat" toggle on a new chat: never saved, excluded from search and memory | 2 |
-| Library of files and created files | Library screen: every attachment and every file a reply created | 6 |
-| **Memory** (notes kept in every chat; the model suggests, the user approves) | Memory screen in Settings; suggestions appear as a chip the user taps to save | 4 |
-| Tools: search earlier chats and files, time, calculator, create file | Same tools on the device, plus `kiwix_search` and `kiwix_read`; tool calls shown as chips | 4 |
+| Library of files and created files | Library screen: every attachment and every file a reply created | 7 |
+| **Memory** (notes kept in every chat; the model suggests, the user approves) | Memory screen in Settings; suggestions appear as a chip the user taps to save | 5 |
+| Tools: search earlier chats and files, time, calculator, create file | Same tools on the device, plus `kiwix_search` and `kiwix_read`; tool calls shown as chips | 5 |
 | Interactive blocks in replies (cards, steps, tabs, charts, quizzes), parsed, never run as code | Native Compose renderers for the same ` ```ui ` blocks, so replies are compatible with the server | later |
 | Canonical Markdown per chat, export and import as ZIP | Export and import chats as the server's Markdown/ZIP format, so chats move between phone and server | later |
 | Settings: theme, accent, text size, reduce motion | Theme (system/light/dark), dynamic color or accent, follow system font size and animation settings | 2 |
-| Prompt truncation to the context budget | Replaced by compaction (next section) | 3 |
+| Prompt truncation to the context budget | Replaced by Ledger compaction (next section) | 3–4 |
 | Connect to a llama.cpp/OpenAI-compatible server | **Optional online add-on:** use your ChatUI server's model over the LAN | later |
 
-## Long chats: context compaction
+## Long chats: "Ledger" compaction
 
-Research summary (2026-12-03). Phone models have small working contexts (we cap at 4K–16K tokens for speed and memory, even though Gemma 4 E2B supports 128K). Very long chats therefore need compaction. Techniques considered:
+Phone models work with small contexts (we cap them at 4K–16K tokens for speed and memory, even though Gemma 4 E2B supports 128K), so long chats need compaction. Below is the research, then our own design built from what held up.
 
-| Technique | How it works | Verdict |
+### Research findings (2026-12-03)
+
+| Source | Finding | What we take from it |
 |---|---|---|
-| Truncate oldest turns | Drop the oldest messages until the prompt fits (what the ChatUI server does) | Simple but forgets the start of the chat. Kept as the last-resort fallback |
-| **Drop old bulky content first** | Remove old Kiwix passages, tool results, file text and reasoning before touching conversation text, leaving a one-line stub ("[Read: Canon EF lens, Wikipedia]") | **Use.** Cheapest, and these take most of the space |
-| **Rolling summary** | When the context reaches a threshold, the model summarizes the older turns into a short summary that replaces them; the most recent turns stay verbatim. Repeating this folds older summaries into newer ones | **Use.** The same approach as Claude Code's auto-compact |
-| **Retrieval of old turns** | Every turn is stored and indexed (Room FTS, plus EmbeddingGemma vectors later); the most relevant old turns are pulled back in when the user refers to them | **Use**, as the "search earlier chats" tool and automatic recall |
-| KV-cache shifting (llama.cpp context shift, StreamingLLM "attention sinks") | Discard old tokens directly in the model's cache without re-reading the prompt | Fast but drops text silently and depends on the engine. Not relied on |
-| Prefix reuse | Keep the start of the prompt (system prompt, memory, summary) stable so the engine reuses its cache; LiteRT-LM sessions can be `clone()`d after prefill | **Use**, so compaction doesn't slow every reply |
+| Wang et al. 2023, *Recursively Summarizing Enables Long-Term Dialogue Memory* ([2308.15022](https://arxiv.org/abs/2308.15022)) | Repeatedly folding new turns into a running summary keeps long dialogues consistent, and complements long-context and retrieval methods | Summaries work. But see the next row |
+| DMC-5, 2026 ([2611.30412](https://arxiv.org/abs/2611.30412)) | **Rewriting a summary over and over causes semantic drift**, and recompressing the full history keeps getting more expensive. Their fix: an **append-only canonical log** plus a compact working view, which also gives a stable prefix that can be cached | Never rewrite summaries. Keep the raw log append-only |
+| SSGM 2026 ([2603.11768](https://arxiv.org/abs/2603.11768)); Synthius-Mem 2026 ([2604.11563](https://arxiv.org/abs/2604.11563)) | Sliding windows lose information, summaries drift, and extracted facts can be hallucinated. Memory needs provenance and the ability to answer "you never told me that" | Every summary line and fact links back to the turns it came from |
+| Mem0, 2025 ([2504.19413](https://arxiv.org/abs/2504.19413)) | Extracting and consolidating **salient facts** beat full-context and RAG baselines on LOCOMO: 26% better (LLM-as-judge) than OpenAI's memory, 91% lower p95 latency, over 90% fewer tokens | Keep a small, structured fact sheet instead of long prose |
+| LongMemEval, 2024 ([2410.10813](https://arxiv.org/abs/2410.10813)) | Long-context models lose about 30% accuracy on long chat memory. What helps: **turn-level granularity**, **fact-augmented index keys**, and **time-aware queries**. Knowledge updates (a fact changing later) are a key failure | Index individual turns; add extracted facts to the search keys; latest fact supersedes older ones; understand "earlier", "yesterday" |
+| Small-model summarization study, 2026 ([2602.00665](https://arxiv.org/abs/2602.00665)) | Small models vary widely: some are near large-model quality at history summaries, others lose continuity | Summaries are short, structured tasks; quality is measured per model; a per-model fallback exists |
+| StreamingLLM, 2023 ([2309.17453](https://arxiv.org/abs/2309.17453)); *lost in the middle* | Models rely on the first tokens of the prompt; information in the middle is used least | Stable, important content first (system, facts); recent turns last |
+| SumOne, 2026 ([2611.06445](https://arxiv.org/abs/2611.06445)) | A good summary is one from which the original can be reconstructed (75–78% cost cut) | Our quality test: can the model answer questions about the original turns from the summary alone? |
 
-### Design
+### Our design: Ledger compaction
 
-1. **Budget:** `context size − reply reserve (~1K tokens) − system prompt and memory`. Token counts come from the engine's tokenizer.
-2. **Compaction at about 80% full, in order:**
-   1. Strip reasoning from all earlier replies (it is never sent back to the model).
-   2. Replace old tool results and Kiwix passages with one-line stubs. The full text stays in the database and opens from the source chips.
-   3. If the context is still over the threshold, summarize the oldest turns (all but the last 4–6) into a **running summary** with the on-device model. This runs in the background after a reply finishes, so the user never waits for it.
-   4. If a single message is still too large, truncate it and say so.
-3. **Prompt layout** (stable to unstable, for cache reuse): system prompt → memory → running summary → recalled old turns → recent turns → new message. With LiteRT-LM this maps to a `Conversation` created with `systemInstruction` (system prompt, memory, summary) and `initialMessages` (recent turns).
-4. **Nothing is lost:** every message stays in the database exactly as written. Compaction only changes what the model sees. The chat screen shows a subtle "Earlier messages summarized" divider; tapping it shows the summary.
-5. **Context meter** (modeled on Claude Code's context panel): the model picker sheet shows how full the context is, broken down as system and memory, summary, messages, and sources, with a "Compact now" button and the auto-compact threshold.
-6. **Settings:** context size (4K/8K/16K/32K, limited by RAM), auto-compact on/off, and the number of recent turns kept verbatim.
+The idea: **the raw chat is a permanent log, and the model's context is a view built from it**. The view is made of short summaries that are each **written once and never rewritten**, a fact sheet where newer facts replace older ones, and exact old turns recalled on demand.
+
+**1. Canonical log (Room).** Every message, tool result and Kiwix passage is stored verbatim and append-only. Compaction never edits or deletes it. Anything shown in the chat is always the original.
+
+**2. The working view** is rebuilt for each reply, in this order (stable first, so the engine can reuse its cache, and the most important content sits at the start and end):
+
+| Layer | Contents | Size target |
+|---|---|---|
+| L0 Pinned | System prompt, user memory | fixed |
+| L1 Fact sheet | Short structured lines: `[fact] user's camera is a Canon R6 (turn 12)`. Types: fact, decision, preference, open question. A newer fact on the same subject **supersedes** the old one, which stays in the log marked superseded | ≤ 10% |
+| L2 Ledger | An append-only list of **episode summaries**, each covering a fixed block of old turns (about 1.5K raw tokens), with its turn range and time: `Turns 1–14 (Tue 10:02): compared Canon ED lenses…`. Written once when those turns leave the recent window, **never edited** | ≤ 25% |
+| L3 Recall | 0–3 **exact** old turns, pulled back when the new message refers to them (Room full-text search on turns, with the facts added to the search keys; EmbeddingGemma vectors later; "earlier"/"yesterday" narrow the time range) | ≤ 15% |
+| L4 Recent | The last N turns verbatim. Old reasoning is dropped and old tool and Kiwix results become one-line stubs | rest |
+| New | The user's new message | — |
+
+**3. When the ledger itself gets too long**, the oldest episodes merge into a **chapter**. The chapter is written **from the original raw turns, not from the episode summaries**, so there is never a summary of a summary and no drift accumulates. This is the only rewrite, and it is rare.
+
+**4. Timing (the user never waits):**
+- After each reply, if the view is above 75% of the budget, a background job turns the oldest recent turns into the next episode and extracts their facts.
+- If a new message would overflow before that job has run, the fast path applies instantly with no model call: stub old tool results → drop the oldest recent turns, which already exist as pending episodes → truncate as a last resort, with a notice.
+
+**5. Guarding against small-model errors (no model call needed):**
+- Every episode and fact must cite turn numbers, and must not cite turns outside its block.
+- Names, numbers and dates in a summary must appear in the cited turns; any line that fails is dropped.
+- If a model repeatedly produces invalid summaries, the app falls back to extractive summaries: key sentences picked by text ranking, with no generation.
+
+**6. Visible to the user:**
+- A "Summarized up to here" divider in the chat; tapping it shows the episode summaries and facts, with links to the original turns.
+- A context meter (like Claude Code's context panel), with segments for pinned, facts, ledger, recall, recent, and free space, plus a **Compact now** button.
+- Settings: context size (4K–32K, limited by RAM), auto-compact on/off, number of recent turns kept.
+
+**7. Measuring it.** Before shipping, a desktop evaluation runs the same models (GGUF via llama.cpp) on synthetic long chats with LongMemEval-style questions (recall a fact, follow a fact that changed, time questions, and "you never said that"). It compares: truncation (what the ChatUI server does), rolling summary, and Ledger. Metrics are accuracy, tokens per reply, and compaction time. Ledger has to beat both before it becomes the default.
+
+### Why not other methods
+- **Running summary that is rewritten each time:** drifts (DMC-5).
+- **KV-cache eviction (StreamingLLM, H2O, context shift):** fast, but it drops text silently and depends on the engine; LiteRT-LM doesn't expose it. It may be used later only as an optimization under Ledger.
+- **Token-level prompt compression (LLMLingua):** needs a second model and makes text hard to read; not worth it on a phone.
+- **Knowledge-graph memory (Mem0 graph, G-Long):** about 2% better than plain facts in Mem0's tests, at a lot more complexity. Not for v1.
 
 ## Project layout
 
@@ -218,17 +250,18 @@ app/src/main/
 
 ## Build order
 
-Each step ends with a commit that compiles.
+Each step ends with a commit that compiles. The detailed checklist is in [ROADMAP.md](ROADMAP.md).
 
 1. Project skeleton, fonts, icons, theme, and the chat UI with fake replies.
 2. Room storage, chat list (search, pinned, folders, temporary chats), settings screen.
-3. LiteRT-LM engine: model loading, GPU/CPU, streaming, stop, thinking toggle, presets, message actions, compaction and the context meter.
-4. Kiwix: library, search, retrieval, source chips, article reader; on-device tools and memory.
-5. Markdown and code blocks.
-6. Image attachments and voice input.
-7. llama.cpp engine (NDK build) for GGUF files, plus a benchmark screen.
-8. Online add-ons: model downloads, web search, Claude.
-9. GitHub Actions APK build and a README.
+3. LiteRT-LM engine: model loading, GPU/CPU, streaming, stop, thinking toggle, presets, message actions, and the fast-path context trimming.
+4. Long chats: Ledger compaction and the context meter.
+5. Kiwix: library, search, retrieval, source chips, article reader; on-device tools and memory.
+6. Markdown, code blocks, read aloud.
+7. Image and file attachments, Library, voice input.
+8. llama.cpp engine (NDK build) for GGUF files, a benchmark screen, and the compaction evaluation.
+9. Online add-ons: model downloads, web search, Claude, connecting to a ChatUI server.
+10. GitHub Actions APK build and a README.
 
 ## Risks
 
@@ -243,8 +276,8 @@ Each step ends with a commit that compiles.
 
 1. **Name and package:** `ChatUI` / `com.rgfs.chatui`.
 2. **Minimum phone:** 6 GB RAM, with Gemma 4 E2B as the default model. On phones with 8 GB or more (the owner's test phone has 12 GB), the app suggests Gemma 4 E4B for better answers. 4 GB phones are not a target for v1.
-3. **llama.cpp/GGUF engine:** added in step 7, after the offline core works on LiteRT-LM.
-4. **Order:** the offline core (steps 1–6) comes before any online add-on.
+3. **llama.cpp/GGUF engine:** added in step 8, after the offline core works on LiteRT-LM.
+4. **Order:** the offline core (steps 1–7) comes before any online add-on.
 5. **Differences from the reference screenshot:**
    - **No ⋯ menu** in the top bar, following Material 3. Rename and delete live in the chat list.
    - **Floating pill input bar** over the content, as in the screenshot, built from a Material text field and icon buttons.
