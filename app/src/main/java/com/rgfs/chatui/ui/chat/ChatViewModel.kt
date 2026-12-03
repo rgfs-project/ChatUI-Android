@@ -16,11 +16,13 @@ import com.rgfs.chatui.data.SearchHit
 import com.rgfs.chatui.data.Source
 import com.rgfs.chatui.data.ZimEntity
 import com.rgfs.chatui.kiwix.OfflineLibrary
+import com.rgfs.chatui.kiwix.Retrieval
 import com.rgfs.chatui.kiwix.Retriever
 import com.rgfs.chatui.llm.ModelFamily
 import com.rgfs.chatui.tools.AppToolbox
 import com.rgfs.chatui.data.MemoryEntity
 import com.rgfs.chatui.memory.Memory
+import com.rgfs.chatui.online.WebSearch
 import com.rgfs.chatui.data.Settings
 import com.rgfs.chatui.data.SettingsRepository
 import com.rgfs.chatui.llm.EngineState
@@ -121,6 +123,10 @@ data class ChatUiState(
     val libraries: List<ZimEntity> = emptyList(),
     /** Search the offline library before answering. */
     val useLibrary: Boolean = true,
+    /** Online add-ons are on. */
+    val online: Boolean = false,
+    /** Search the web before answering (while [online]). */
+    val webSearch: Boolean = false,
     /** A sentence of the user's last message worth remembering, offered under it. */
     val memorySuggestion: MemorySuggestion? = null,
     /** Files attached to the message being written, not sent yet. */
@@ -190,6 +196,8 @@ class ChatViewModel(
     private val library: OfflineLibrary,
     private val memory: Memory,
     private val attachments: Attachments,
+    /** Web search; used only while online features are on. */
+    private val webSearch: WebSearch? = null,
 ) : ViewModel() {
     private val pending = MutableStateFlow(emptyList<AttachmentEntity>())
     private val attaching = MutableStateFlow(0)
@@ -257,6 +265,8 @@ class ChatViewModel(
             compacting = compactingId != null && compactingId == s.chatId && !s.temporary,
             libraries = libraries,
             useLibrary = settings.useLibrary,
+            online = settings.online,
+            webSearch = settings.webSearch,
             memorySuggestion = if (s.temporary || reply?.belongsTo(s) == true) null else suggestion(base, memories, dismissed),
             pending = pendingFiles,
             attaching = attachingCount > 0,
@@ -413,10 +423,11 @@ class ChatViewModel(
             val options = ReplyOptions(thinking, samplingFor(ready.model.family, thinking), images = images)
             val chatId = owner.chatId.takeUnless { owner.temporary }
             val budget = Budget(ready.contextTokens)
-            val retrieval = if (settings.value.useLibrary && library.files.value.any { it.enabled && it.hasFullText }) {
+            val searchWeb = webSearch != null && settings.value.online && settings.value.webSearch
+            val libraryRetrieval = if (settings.value.useLibrary && library.files.value.any { it.enabled && it.hasFullText }) {
                 streaming.update { it?.copy(message = it.message.copy(searching = true)) }
                 try {
-                    retriever.retrieve(prompt, budget.library, engine.estimator)
+                    retriever.retrieve(prompt, if (searchWeb) budget.library / 2 else budget.library, engine.estimator)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -427,6 +438,20 @@ class ChatViewModel(
                 }
             } else {
                 null
+            }
+            val webRetrieval = if (searchWeb) {
+                streaming.update { it?.copy(message = it.message.copy(searching = true)) }
+                try {
+                    val room = budget.library - (libraryRetrieval?.let { engine.estimator.estimate(it.context) } ?: 0)
+                    webSearch!!.retrieve(prompt, room, engine.estimator, firstNumber = (libraryRetrieval?.sources?.size ?: 0) + 1)
+                } finally {
+                    streaming.update { it?.copy(message = it.message.copy(searching = false)) }
+                }
+            } else {
+                null
+            }
+            val retrieval = listOfNotNull(libraryRetrieval, webRetrieval).takeIf { it.isNotEmpty() }?.let { parts ->
+                Retrieval(parts.joinToString("\n\n") { it.context }, parts.flatMap { it.sources })
             }
             retrieval?.let { r -> streaming.update { it?.copy(message = it.message.copy(sources = r.sources)) } }
             val pinned = pinnedFor(owner, budget)
@@ -457,6 +482,7 @@ class ChatViewModel(
                         streaming.update { s -> s?.copy(message = s.message.copy(attachments = s.message.attachments + file)) }
                         file.name
                     },
+                    web = webSearch.takeIf { settings.value.online },
                 )
             } else {
                 null
@@ -612,6 +638,7 @@ class ChatViewModel(
 
     fun setThinking(enabled: Boolean) = viewModelScope.launch { settingsRepository.setThinking(enabled) }
     fun setUseLibrary(enabled: Boolean) = viewModelScope.launch { settingsRepository.setUseLibrary(enabled) }
+    fun setWebSearch(enabled: Boolean) = viewModelScope.launch { settingsRepository.setWebSearch(enabled) }
 
     /** Adds a ZIM file the user picked to the offline library, and turns library search on. */
     fun addLibrary(uri: Uri) = viewModelScope.launch {

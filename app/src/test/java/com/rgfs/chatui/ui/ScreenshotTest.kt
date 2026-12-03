@@ -33,6 +33,11 @@ import com.rgfs.chatui.ui.chat.AttachSheetContent
 import com.rgfs.chatui.ui.chat.ListeningPanel
 import com.rgfs.chatui.ui.files.FilesContent
 import com.rgfs.chatui.benchmark.BenchmarkResult
+import com.rgfs.chatui.online.Download
+import com.rgfs.chatui.online.KiwixCatalog
+import com.rgfs.chatui.online.ModelCatalog
+import com.rgfs.chatui.ui.online.CatalogContent
+import com.rgfs.chatui.ui.online.GetModelsContent
 import com.rgfs.chatui.ui.settings.BenchmarkContent
 import androidx.compose.foundation.layout.padding
 import com.rgfs.chatui.ui.chat.ContextSheetContent
@@ -337,7 +342,7 @@ class ScreenshotTest {
             ChatUITheme(themeMode = ThemeMode.Light, dynamicColor = false) {
                 androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow) {
                     androidx.compose.foundation.layout.Column {
-                        AttachSheetContent(true, library = true, thinking = false, {}, {}, {}, {}, {}, {}, {})
+                        AttachSheetContent(true, library = true, thinking = false, {}, {}, {}, {}, {}, {}, {}, web = true)
                         androidx.compose.material3.HorizontalDivider()
                         AttachSheetContent(false, library = null, thinking = null, {}, {}, {}, {}, {}, {}, {})
                     }
@@ -379,6 +384,32 @@ class ScreenshotTest {
         Thread.sleep(300)
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/files.png")
+    }
+
+    @Test fun getModels() {
+        val offers = ModelCatalog.offers
+        val active = listOf(
+            Download(1, "/x/" + offers[3].fileName, offers[3].name, 520_000_000, offers[3].sizeBytes, Download.State.Running),
+            Download(2, "/x/" + offers[6].fileName, offers[6].name, 0, offers[6].sizeBytes, Download.State.Paused, "Waiting for Wi-Fi"),
+        )
+        compose.setContent {
+            ChatUITheme(themeMode = ThemeMode.Light, dynamicColor = false) {
+                GetModelsContent(offers, setOf(offers[0].fileName), active, null, {}, {}, {}, {})
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/get_models.png")
+    }
+
+    @Test fun catalog() {
+        val offers = javaClass.classLoader!!.getResourceAsStream("kiwix_catalog.xml").use { KiwixCatalog.parse(it) }
+        compose.setContent {
+            ChatUITheme(themeMode = ThemeMode.Dark, dynamicColor = false) {
+                CatalogContent(offers, false, setOf(offers[1].fileName), emptyList(), null, {}, {}, {}, {}, {})
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/catalog_dark.png")
     }
 
     @Test fun benchmark() {
@@ -438,6 +469,14 @@ class TabletScreenshotTest {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Add ZIM file"))
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/settings_long_chats.png")
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Online features"))
+        compose.onNodeWithText("Online features").performClick()
+        // The setting is saved on another thread; the rows appear once it's back.
+        compose.waitUntil(10_000) { runCatching { compose.onNode(hasScrollAction()).performScrollToNode(hasText("Download over Wi-Fi only")) }.isSuccess }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/settings_online.png")
+        // Settings outlive the test; leave the app offline as it starts.
+        runBlocking { (RuntimeEnvironment.getApplication() as ChatApplication).settingsRepository.setOnline(false) }
         runBlocking {
             val memory = (RuntimeEnvironment.getApplication() as ChatApplication).memory
             memory.remember("My name is Ada.")

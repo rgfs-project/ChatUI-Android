@@ -1,6 +1,19 @@
 package com.rgfs.chatui
 
 import android.app.Application
+import android.net.Uri
+import com.rgfs.chatui.online.ClaudeEngine
+import com.rgfs.chatui.online.Downloads
+import com.rgfs.chatui.online.KeystoreSecrets
+import com.rgfs.chatui.online.KiwixCatalog
+import com.rgfs.chatui.online.OnlineModels
+import com.rgfs.chatui.online.Secrets
+import com.rgfs.chatui.online.ServerEngine
+import com.rgfs.chatui.online.WebSearch
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import android.os.Debug
 import com.rgfs.chatui.benchmark.Benchmark
 import com.rgfs.chatui.benchmark.BenchmarkStore
@@ -36,6 +49,8 @@ class ChatApplication : Application() {
         RoutingEngine(
             LiteRtEngine(cacheDir),
             LlamaEngine(applicationInfo.nativeLibraryDir.orEmpty()),
+            claude = ClaudeEngine(secrets, online = { online.value }),
+            server = ServerEngine(online = { online.value }),
         )
     }
     val modelStore by lazy { ModelStore(this) }
@@ -55,8 +70,27 @@ class ChatApplication : Application() {
         })
     }
 
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Online add-ons are on. Off, nothing in the app opens a connection. */
+    val online: StateFlow<Boolean> by lazy { settingsRepository.settings.map { it.online }.stateIn(appScope, SharingStarted.Eagerly, false) }
+    val secrets: Secrets by lazy { KeystoreSecrets(this) }
+    val webSearch by lazy { WebSearch() }
+    val kiwixCatalog by lazy { KiwixCatalog() }
+    val onlineModels by lazy { OnlineModels(settingsRepository.settings, secrets, appScope) { modelStore.setRemote(it) } }
+    val downloads by lazy {
+        Downloads(this) { file ->
+            if (file.extension.equals("zim", ignoreCase = true)) {
+                appScope.launch { runCatching { offlineLibrary.add(Uri.fromFile(file)) } }
+            } else {
+                modelStore.rescan()
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
+        onlineModels
         // Files of deleted chats and of last session's temporary chats.
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { runCatching { attachments.cleanUp() } }
     }

@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -45,6 +46,9 @@ import com.rgfs.chatui.ui.chatlist.ChatListDialogActions
 import com.rgfs.chatui.ui.chatlist.ChatListDialogHost
 import com.rgfs.chatui.ui.files.FilesScreen
 import com.rgfs.chatui.ui.files.FilesViewModel
+import com.rgfs.chatui.ui.online.CatalogScreen
+import com.rgfs.chatui.ui.online.DownloadsViewModel
+import com.rgfs.chatui.ui.online.GetModelsScreen
 import com.rgfs.chatui.ui.settings.BenchmarkScreen
 import com.rgfs.chatui.ui.settings.BenchmarkViewModel
 import com.rgfs.chatui.ui.settings.MemoryScreen
@@ -56,6 +60,8 @@ private const val ROUTE_CHAT = "chat"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_MEMORY = "memory"
 private const val ROUTE_BENCHMARK = "benchmark"
+private const val ROUTE_GET_MODELS = "get_models"
+private const val ROUTE_CATALOG = "catalog"
 private const val ROUTE_FILES = "files"
 private const val ROUTE_ARTICLE = "article/{zimId}?path={path}&title={title}"
 
@@ -65,7 +71,7 @@ private fun articleRoute(zimId: Long, path: String, title: String) =
 val AppViewModelFactory = viewModelFactory {
     initializer {
         val app = this[APPLICATION_KEY] as ChatApplication
-        ChatViewModel(app.chatRepository, app.llmEngine, app.modelStore, app.settingsRepository, app.ledger, app.compactor, app.offlineLibrary, app.memory, app.attachments)
+        ChatViewModel(app.chatRepository, app.llmEngine, app.modelStore, app.settingsRepository, app.ledger, app.compactor, app.offlineLibrary, app.memory, app.attachments, app.webSearch)
     }
     initializer {
         val app = this[APPLICATION_KEY] as ChatApplication
@@ -73,11 +79,19 @@ val AppViewModelFactory = viewModelFactory {
     }
     initializer {
         val app = this[APPLICATION_KEY] as ChatApplication
+        DownloadsViewModel(
+            app.downloads, app.kiwixCatalog, app.modelStore.models, app.offlineLibrary.files, app.settingsRepository.settings,
+            modelDir = { app.modelStore.downloadDir },
+            libraryDir = { app.getExternalFilesDir("libraries")?.apply { mkdirs() } },
+        )
+    }
+    initializer {
+        val app = this[APPLICATION_KEY] as ChatApplication
         BenchmarkViewModel(app.llmEngine, app.benchmark, app.benchmarkStore)
     }
     initializer {
         val app = this[APPLICATION_KEY] as ChatApplication
-        SettingsViewModel(app.settingsRepository, app.chatRepository, app.offlineLibrary, app.memory)
+        SettingsViewModel(app.settingsRepository, app.chatRepository, app.offlineLibrary, app.memory, app.secrets, app.onlineModels.serverError)
     }
 }
 
@@ -85,14 +99,22 @@ val AppViewModelFactory = viewModelFactory {
 fun ChatApp() {
     val nav = rememberNavController()
     val chatViewModel: ChatViewModel = viewModel(factory = AppViewModelFactory)
-    val app = LocalContext.current.applicationContext as ChatApplication
+    val context = LocalContext.current
+    val app = context.applicationContext as ChatApplication
     val openArticle: (Long, String, String) -> Unit = { id, path, title -> nav.navigate(articleRoute(id, path, title)) }
     NavHost(navController = nav, startDestination = ROUTE_CHAT) {
         composable(ROUTE_CHAT) {
             ChatRoute(
                 chatViewModel,
                 onOpenSettings = { nav.navigate(ROUTE_SETTINGS) { launchSingleTop = true } },
-                onOpenSource = { openArticle(it.zimId, it.path, it.title) },
+                onOpenSource = { source ->
+                    if (source.isWeb) {
+                        // Web pages open in the browser the user chose.
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.path))) }
+                    } else {
+                        openArticle(source.zimId, source.path, source.title)
+                    }
+                },
             )
         }
         composable(ROUTE_SETTINGS) {
@@ -104,6 +126,8 @@ fun ChatApp() {
                 onOpenMemory = { nav.navigate(ROUTE_MEMORY) },
                 onOpenFiles = { nav.navigate(ROUTE_FILES) },
                 onOpenBenchmark = { nav.navigate(ROUTE_BENCHMARK) },
+                onOpenModels = { nav.navigate(ROUTE_GET_MODELS) },
+                onOpenCatalog = { nav.navigate(ROUTE_CATALOG) },
             )
         }
         composable(ROUTE_FILES) {
@@ -115,6 +139,12 @@ fun ChatApp() {
                     nav.popBackStack(ROUTE_CHAT, inclusive = false)
                 },
             )
+        }
+        composable(ROUTE_GET_MODELS) {
+            GetModelsScreen(viewModel = viewModel(factory = AppViewModelFactory), onBack = { nav.popBackStack() })
+        }
+        composable(ROUTE_CATALOG) {
+            CatalogScreen(viewModel = viewModel(factory = AppViewModelFactory), onBack = { nav.popBackStack() })
         }
         composable(ROUTE_BENCHMARK) {
             BenchmarkScreen(viewModel = viewModel(factory = AppViewModelFactory), onBack = { nav.popBackStack() })
@@ -242,6 +272,7 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit, onOp
                 onFiles = { pickFiles.launch(arrayOf("text/*", "image/*", "application/json", "application/xml", "application/octet-stream")) },
                 onRemovePending = viewModel::removePending,
                 onShowError = viewModel::showError,
+                onSetWeb = { viewModel.setWebSearch(it) },
             )
         }
     }

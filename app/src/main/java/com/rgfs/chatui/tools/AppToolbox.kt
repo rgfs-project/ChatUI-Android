@@ -7,6 +7,7 @@ import com.rgfs.chatui.kiwix.OfflineLibrary
 import com.rgfs.chatui.llm.ToolActivity
 import com.rgfs.chatui.llm.ToolSpec
 import com.rgfs.chatui.llm.Toolbox
+import com.rgfs.chatui.online.WebSearch
 import java.text.DateFormat
 import java.util.Date
 import java.util.TimeZone
@@ -14,8 +15,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The tools the on-device model can call: the offline library (search, read), earlier chats,
- * the clock and a calculator. Articles it reads become the reply's sources.
+ * The tools the model can call: the offline library (search, read), the web (while online
+ * features are on), earlier chats, the clock, a calculator and saving files. Articles it reads become the reply's sources.
  */
 class AppToolbox(
     private val library: OfflineLibrary?,
@@ -25,6 +26,8 @@ class AppToolbox(
     private val onSource: (Source) -> Unit,
     /** Saves a file the reply writes and returns the name it was saved under; null: no file tool. */
     private val createFile: (suspend (name: String, content: String) -> String)? = null,
+    /** Web search, while online features are on; null: no web tools. */
+    private val web: WebSearch? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : Toolbox {
     override val specs: List<ToolSpec> = buildList {
@@ -41,6 +44,22 @@ class AppToolbox(
                     KIWIX_READ,
                     "Read an article from the offline library by the path kiwix_search returned. Returns its text.",
                     """{"type":"object","properties":{"path":{"type":"string","description":"The article's path from kiwix_search."}},"required":["path"]}""",
+                ),
+            )
+        }
+        if (web != null) {
+            add(
+                ToolSpec(
+                    WEB_SEARCH,
+                    "Search the web. Returns page titles, addresses and snippets. Use it for recent events and anything not in the offline library.",
+                    """{"type":"object","properties":{"query":{"type":"string","description":"What to search for."}},"required":["query"]}""",
+                ),
+            )
+            add(
+                ToolSpec(
+                    WEB_READ,
+                    "Read a web page by the address web_search returned. Returns its text.",
+                    """{"type":"object","properties":{"url":{"type":"string","description":"The page's address."}},"required":["url"]}""",
                 ),
             )
         }
@@ -84,6 +103,8 @@ class AppToolbox(
             GET_TIME -> time()
             CALCULATE -> calculate(args.optString("expression"))
             CREATE_FILE -> createFile(args.optString("name"), args.optString("content"))
+            WEB_SEARCH -> webSearch(args.optString("query"))
+            WEB_READ -> webRead(args.optString("url"))
             else -> error("""{"error":"There is no tool called $name."}""", ToolActivity(name, name))
         }
     }
@@ -155,6 +176,40 @@ class AppToolbox(
         }
     }
 
+    /** Search results by address, so web_read can name the page. */
+    private val pages = mutableMapOf<String, String>()
+
+    private suspend fun webSearch(query: String): Pair<String, ToolActivity> {
+        val activity = ToolActivity(WEB_SEARCH, "Searched the web for “$query”")
+        val search = web ?: return error("Web search is off.", activity)
+        if (query.isBlank()) return error("The query is empty.", activity)
+        return try {
+            val hits = search.search(query)
+            hits.forEach { pages[it.url] = it.title }
+            val results = JSONArray()
+            hits.forEach { results.put(JSONObject().put("title", it.title).put("url", it.url).put("snippet", it.snippet.take(SNIPPET_CHARS))) }
+            JSONObject().put("results", results).apply { if (hits.isEmpty()) put("note", "Nothing found. Try other words.") }.toString() to activity
+        } catch (e: Exception) {
+            error("The search failed: ${e.message}", activity)
+        }
+    }
+
+    private suspend fun webRead(url: String): Pair<String, ToolActivity> {
+        val title = pages[url] ?: WebSearch.host(url)
+        val activity = ToolActivity(WEB_READ, "Read “$title”")
+        val search = web ?: return error("Web search is off.", activity)
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return error("Give a full address from web_search.", activity)
+        return try {
+            val text = search.read(url)
+            if (text.isBlank()) return error("The page has no readable text.", activity)
+            onSource(Source(Source.WEB, url, title))
+            val clipped = if (text.length > READ_CHARS) text.take(READ_CHARS) + "…" else text
+            JSONObject().put("title", title).put("text", clipped).toString() to activity
+        } catch (e: Exception) {
+            error("Couldn't read the page: ${e.message}", activity)
+        }
+    }
+
     private fun error(message: String, activity: ToolActivity) = JSONObject().put("error", message).toString() to activity
 
     companion object {
@@ -162,6 +217,8 @@ class AppToolbox(
         const val KIWIX_READ = "kiwix_read"
         const val SEARCH_CHATS = "search_chats"
         const val CREATE_FILE = "create_file"
+        const val WEB_SEARCH = "web_search"
+        const val WEB_READ = "web_read"
         const val GET_TIME = "get_time"
         const val CALCULATE = "calculate"
         private const val SEARCH_RESULTS = 5

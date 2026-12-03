@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Voice input only; speech is recognized on the phone where it can be. No internet permission. -->
+    <!-- Voice input; speech is recognized on the phone where it can be. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Online add-ons only (downloads, web search, Claude, a server); off until turned on in Settings. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <queries>
         <!-- Lets the app find the phone's speech recognizer (Android 11+ package visibility). -->
@@ -14,6 +16,8 @@
     <application
         android:name=".ChatApplication"
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"

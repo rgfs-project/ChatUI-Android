@@ -79,9 +79,11 @@ internal fun AttachSheet(
     onAddLibrary: () -> Unit,
     onSetThinking: (Boolean) -> Unit,
     onDismiss: () -> Unit,
+    web: Boolean? = null,
+    onSetWeb: (Boolean) -> Unit = {},
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        AttachSheetContent(supportsImages, library, thinking, onCamera, onPhotos, onFiles, onSetLibrary, onAddLibrary, onSetThinking, onDismiss)
+        AttachSheetContent(supportsImages, library, thinking, onCamera, onPhotos, onFiles, onSetLibrary, onAddLibrary, onSetThinking, onDismiss, web, onSetWeb)
     }
 }
 
@@ -97,6 +99,9 @@ internal fun AttachSheetContent(
     onAddLibrary: () -> Unit,
     onSetThinking: (Boolean) -> Unit,
     onDismiss: () -> Unit,
+    /** Web search: on, off, or null while online features are off. */
+    web: Boolean? = null,
+    onSetWeb: (Boolean) -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -122,6 +127,9 @@ internal fun AttachSheetContent(
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.clickable { onDismiss(); onAddLibrary() }.padding(horizontal = 8.dp),
             )
+        }
+        if (web != null) {
+            SwitchRow(R.drawable.ic_travel_explore, stringResource(R.string.search_the_web), web) { onSetWeb(it) }
         }
         if (thinking != null) {
             SwitchRow(R.drawable.ic_psychology, stringResource(R.string.think_longer), thinking) { onSetThinking(it) }

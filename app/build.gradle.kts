@@ -86,6 +86,8 @@ dependencies {
     implementation(libs.litertlm.android)
     // Offline libraries: ZIM files (Wikipedia and others) with full-text search.
     implementation(libs.libkiwix)
+    // Claude (online add-on): the official Anthropic SDK.
+    implementation(libs.anthropic.java)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)

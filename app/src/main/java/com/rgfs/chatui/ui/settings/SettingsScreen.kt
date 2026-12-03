@@ -68,6 +68,10 @@ import com.rgfs.chatui.data.Settings
 import com.rgfs.chatui.data.SettingsRepository
 import com.rgfs.chatui.data.ThemeMode
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Dispatchers
+import com.rgfs.chatui.online.InMemorySecrets
+import com.rgfs.chatui.online.Secrets
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -77,7 +81,18 @@ class SettingsViewModel(
     private val chatRepository: ChatRepository,
     private val library: OfflineLibrary,
     private val memory: Memory,
+    private val secrets: Secrets = InMemorySecrets(),
+    /** Why the server's models aren't listed, or null. */
+    val serverError: StateFlow<String?> = MutableStateFlow(null),
 ) : ViewModel() {
+    val hasClaudeKey: StateFlow<Boolean> = secrets.saved.map { Secrets.CLAUDE_API_KEY in it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Secrets.CLAUDE_API_KEY in secrets.saved.value)
+    fun setOnline(enabled: Boolean) = viewModelScope.launch { settingsRepository.setOnline(enabled) }
+    fun setWifiOnly(enabled: Boolean) = viewModelScope.launch { settingsRepository.setWifiOnly(enabled) }
+    fun setServerUrl(url: String?) = viewModelScope.launch { settingsRepository.setServerUrl(url) }
+    fun saveClaudeKey(key: String) = viewModelScope.launch(Dispatchers.IO) { secrets.put(Secrets.CLAUDE_API_KEY, key) }
+    fun removeClaudeKey() = viewModelScope.launch(Dispatchers.IO) { secrets.remove(Secrets.CLAUDE_API_KEY) }
+
     val memories: StateFlow<List<MemoryEntity>> = memory.memories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     fun setUseMemory(enabled: Boolean) = viewModelScope.launch { settingsRepository.setUseMemory(enabled) }
     fun addMemory(text: String) = viewModelScope.launch { memory.remember(text) }
@@ -137,7 +152,13 @@ fun SettingsScreen(
     onOpenMemory: () -> Unit = {},
     onOpenFiles: () -> Unit = {},
     onOpenBenchmark: () -> Unit = {},
+    onOpenModels: () -> Unit = {},
+    onOpenCatalog: () -> Unit = {},
 ) {
+    val hasClaudeKey by viewModel.hasClaudeKey.collectAsStateWithLifecycle()
+    val serverError by viewModel.serverError.collectAsStateWithLifecycle()
+    var editClaude by remember { mutableStateOf(false) }
+    var editServer by remember { mutableStateOf(false) }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val libraries by viewModel.libraries.collectAsStateWithLifecycle()
     val libraryError by viewModel.libraryError.collectAsStateWithLifecycle()
@@ -374,6 +395,18 @@ fun SettingsScreen(
                 }
             }
 
+            onlineSection(
+                OnlineState(settings.online, hasClaudeKey, settings.serverUrl, serverError, settings.wifiOnly),
+                OnlineActions(
+                    setOnline = { viewModel.setOnline(it) },
+                    editClaude = { editClaude = true },
+                    editServer = { editServer = true },
+                    openModels = onOpenModels,
+                    openLibraries = onOpenCatalog,
+                    setWifiOnly = { viewModel.setWifiOnly(it) },
+                ),
+            )
+
             section(R.string.settings_about)
             item(key = "version") {
                 SegmentedListItem(
@@ -387,6 +420,13 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (editClaude) {
+        ClaudeKeyDialog(hasClaudeKey, onSave = { viewModel.saveClaudeKey(it) }, onRemove = { viewModel.removeClaudeKey() }, onDismiss = { editClaude = false })
+    }
+    if (editServer) {
+        ServerDialog(settings.serverUrl, onSave = { viewModel.setServerUrl(it) }, onDismiss = { editServer = false })
     }
 
     removing?.let { file ->

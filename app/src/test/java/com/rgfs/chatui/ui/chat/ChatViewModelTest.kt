@@ -50,6 +50,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import androidx.lifecycle.viewModelScope
+import org.junit.AfterClass
+import org.junit.BeforeClass
 import org.junit.runner.RunWith
 
 /** Streams a thought, then "Hello", then waits for [gate] before " there.". */
@@ -91,6 +94,12 @@ private class FakeEngine : LlmEngine {
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 class ChatViewModelTest {
+    companion object {
+        // Set once: resetting Main while a reply's coroutine resumes on it fails at random.
+        @JvmStatic @BeforeClass fun setMain() = Dispatchers.setMain(Dispatchers.Unconfined)
+        @JvmStatic @AfterClass fun resetMain() = Dispatchers.resetMain()
+    }
+
     private lateinit var db: AppDatabase
     private lateinit var repo: ChatRepository
     private lateinit var engine: FakeEngine
@@ -101,7 +110,6 @@ class ChatViewModelTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(Dispatchers.Unconfined)
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         repo = ChatRepository(db.chatDao())
@@ -123,8 +131,9 @@ class ChatViewModelTest {
     @After
     fun tearDown() {
         scope.cancel()
+        // Stop the view model's own work before the next test; Main stays set for the whole class.
+        vm.viewModelScope.cancel()
         db.close()
-        Dispatchers.resetMain()
     }
 
     private fun waitFor(condition: (ChatUiState) -> Boolean): ChatUiState =

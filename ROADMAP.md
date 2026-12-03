@@ -2,7 +2,7 @@
 
 A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a commit that compiles. Items are ticked only once they are built and the app compiles. Items that also need testing on a real phone are marked 📱.
 
-**Status:** Steps 4 to 8 done; online add-ons (step 9) next. Step 3's in-place edit and the on-phone checks remain.
+**Status:** Steps 4 to 9 done; release (step 10) next. Step 3's in-place edit and the on-phone checks remain.
 
 ## Planning
 - [x] Plan written ([PLAN.md](PLAN.md))
@@ -132,11 +132,13 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [ ] 📱 Run the benchmark on the test phone
 
 ## Step 9: Online add-ons (optional, off by default)
-- [ ] Model downloads from Hugging Face with `DownloadManager`
-- [ ] Kiwix catalog and ZIM downloads
-- [ ] Web search toggle (DuckDuckGo; reads the pages)
-- [ ] Claude: API key in Android Keystore; Claude in the model picker; Kiwix and web tools available to it
-- [ ] Connect to a ChatUI server (or any OpenAI-compatible server) on the LAN
+- [x] One "Online features" switch, off by default; while off the app opens no connections
+- [x] Model downloads from Hugging Face with `DownloadManager` (a curated list of LiteRT-LM and Unsloth GGUF files; Wi-Fi only by default)
+- [x] Kiwix catalog (OPDS) and ZIM downloads; downloaded libraries are added automatically
+- [x] Web search toggle in the + menu (DuckDuckGo; reads the top pages) and `web_search`/`web_read` tools; web sources open in the browser
+- [x] Claude: API key encrypted with an Android Keystore key and kept out of backups; Claude Opus 5.5 in the model picker with streamed replies, summarized thinking, images and the app's tools (official Anthropic Java SDK)
+- [x] Connect to a ChatUI server (or any OpenAI-compatible server) on the LAN; its models join the model picker
+- [ ] 📱 Check on the phone: a real download, a web search (DuckDuckGo shows a bot check to cloud machines, so only the parser is tested), and Claude with a real key (tested against a stand-in API)
 
 ## Step 10: Release
 - [ ] GitHub Actions workflow that builds the APK

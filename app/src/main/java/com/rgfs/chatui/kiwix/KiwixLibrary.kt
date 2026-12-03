@@ -77,7 +77,11 @@ class KiwixLibrary(private val context: Context, private val dao: ZimDao) : Offl
     override suspend fun remove(file: ZimEntity) = withContext(native) {
         close(file.id)
         dao.delete(file.id)
-        release(Uri.parse(file.uri))
+        val uri = Uri.parse(file.uri)
+        release(uri)
+        // A library the app downloaded is the app's own file: removing it frees the space.
+        val own = context.getExternalFilesDir(null)?.path
+        if (uri.scheme == "file" && own != null && uri.path?.startsWith(own) == true) java.io.File(uri.path!!).delete()
     }
 
     override suspend fun setEnabled(file: ZimEntity, enabled: Boolean) = dao.setEnabled(file.id, enabled)

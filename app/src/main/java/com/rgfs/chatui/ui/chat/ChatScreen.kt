@@ -113,6 +113,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearWavyProgressIndicator
 import com.rgfs.chatui.llm.ModelStore
+import com.rgfs.chatui.llm.RoutingEngine
 import com.rgfs.chatui.llm.LocalModel
 import com.rgfs.chatui.llm.EngineState
 import kotlinx.coroutines.launch
@@ -145,6 +146,7 @@ fun ChatScreen(
     onFiles: () -> Unit = {},
     onRemovePending: (Long) -> Unit = {},
     onShowError: (String) -> Unit = {},
+    onSetWeb: (Boolean) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     var showContext by remember { mutableStateOf(false) }
@@ -312,6 +314,8 @@ fun ChatScreen(
                     onPhotos = onPhotos,
                     onFiles = onFiles,
                     onShowError = onShowError,
+                    web = if (state.online) state.webSearch else null,
+                    onSetWeb = onSetWeb,
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).widthIn(max = MaxContentWidth),
                 )
             }
@@ -411,8 +415,13 @@ private fun ModelPicker(state: ChatUiState, onSelectModel: (LocalModel) -> Unit,
                             },
                             text = { Text(model.name) },
                             supportingText = {
-                                val size = ModelStore.gigabytes(model.sizeBytes)
-                                Text(if (ready != null) stringResource(R.string.running_on, size, ready.backend.name.uppercase()) else size)
+                                if (!model.isFile) {
+                                    // Online models: no file, and they run elsewhere.
+                                    Text(stringResource(if (model.path.startsWith(RoutingEngine.CLAUDE)) R.string.online_claude else R.string.online_server))
+                                } else {
+                                    val size = ModelStore.gigabytes(model.sizeBytes)
+                                    Text(if (ready != null) stringResource(R.string.running_on, size, ready.backend.name.uppercase()) else size)
+                                }
                             },
                             shapes = MenuDefaults.itemShape(i, models.size),
                             selectedLeadingIcon = { Icon(painterResource(R.drawable.ic_check), contentDescription = null) },
@@ -653,7 +662,10 @@ private fun SourceChips(sources: List<Source>, onOpen: (Source) -> Unit) {
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_menu_book), contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+                leadingIcon = {
+                    val icon = if (source.isWeb) R.drawable.ic_travel_explore else R.drawable.ic_menu_book
+                    Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
+                },
                 modifier = Modifier.widthIn(max = 280.dp),
             )
         }
@@ -740,6 +752,9 @@ private fun InputBar(
     onPhotos: () -> Unit = {},
     onFiles: () -> Unit = {},
     onShowError: (String) -> Unit = {},
+    /** Searching the web: on, off, or null while online features are off. */
+    web: Boolean? = null,
+    onSetWeb: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -781,6 +796,8 @@ private fun InputBar(
                 onAddLibrary = onAddLibrary,
                 onSetThinking = onSetThinking,
                 onDismiss = { menuOpen = false },
+                web = web,
+                onSetWeb = onSetWeb,
             )
         }
         }
@@ -791,8 +808,18 @@ private fun InputBar(
             modifier = Modifier.weight(1f),
         ) {
         // Two tool chips don't fit beside the text on a phone: they move to a row under it.
-        val stacked = (if (library == true) 1 else 0) + (if (thinking != null) 1 else 0) >= 2
+        val stacked = (if (library == true) 1 else 0) + (if (web == true) 1 else 0) + (if (thinking != null) 1 else 0) >= 2
         val chips: @Composable () -> Unit = {
+            if (web == true) {
+                FilterChip(
+                    selected = true,
+                    onClick = { onSetWeb(false) },
+                    label = { Text(stringResource(R.string.web)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_travel_explore), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+                    border = null,
+                    modifier = Modifier.padding(bottom = 8.dp, end = 4.dp),
+                )
+            }
             if (library == true) {
                 // A tool picked from the + menu shows here while it's on; tap to turn it off.
                 FilterChip(
