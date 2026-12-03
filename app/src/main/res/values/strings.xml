@@ -160,4 +160,11 @@
     <string name="forget_everything_body">Every saved memory is deleted. Your chats stay.</string>
     <string name="save">Save</string>
     <string name="add">Add</string>
+    <!-- Rich replies -->
+    <string name="done">Done</string>
+    <string name="not_done">Not done</string>
+    <string name="code">Code</string>
+    <string name="document">Document</string>
+    <string name="open">Open</string>
+    <string name="close">Close</string>
 </resources>

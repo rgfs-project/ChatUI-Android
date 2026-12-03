@@ -93,6 +93,7 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.FilledTonalIconButton
 import com.rgfs.chatui.R
+import com.rgfs.chatui.ui.markdown.MarkdownText
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -556,7 +557,11 @@ private fun AssistantMessage(message: Message, canRegenerate: Boolean, onRegener
             } else {
                 Column(Modifier.fillMaxWidth()) {
                     if (message.text.isNotEmpty()) {
-                        Text(message.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth())
+                        MarkdownText(
+                            message.text,
+                            modifier = Modifier.fillMaxWidth(),
+                            onCitation = { n -> message.sources.getOrNull(n - 1)?.let(onOpenSource) },
+                        )
                     }
                     if (message.sources.isNotEmpty() && message.text.isNotEmpty()) {
                         SourceChips(message.sources, onOpenSource)

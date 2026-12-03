@@ -2,7 +2,7 @@
 
 A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a commit that compiles. Items are ticked only once they are built and the app compiles. Items that also need testing on a real phone are marked 📱.
 
-**Status:** Steps 4 and 5 done; rich replies (step 6) next. Step 3's in-place edit and the on-phone checks remain.
+**Status:** Steps 4, 5 and 6 done; attachments and voice (step 7) next. Step 3's in-place edit and the on-phone checks remain.
 
 ## Planning
 - [x] Plan written ([PLAN.md](PLAN.md))
@@ -100,13 +100,15 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [x] Tests: calculator, each tool (results, errors as JSON, title instead of path, chat search), the view model saving tool activity; HTML to text, source encoding, retrieval (passage choice, numbering, budget, no match) against a fake library, view model (passages reach the model, sources saved, library off searches nothing); memory suggestions, duplicates, the pinned layer, and the view model offering, saving and sending memories (and sending nothing when memory is off)
 - [ ] 📱 Check on the test phone: add a Wikipedia ZIM, search speed, answer quality with sources, the reader
 
-## Step 6: Rich replies
-- [ ] Own Markdown renderer (headings, lists, bold/italic, links, tables, quotes)
-- [ ] Code blocks as cards: header with language or title and a Copy button
-- [ ] Long documents a reply creates as cards with a title header that open full screen
-- [ ] Code blocks in Google Sans Code with highlighting and Copy
-- [ ] Tables that scroll sideways
-- [ ] Read aloud with Android `TextToSpeech`
+## Step 6: Rich replies ✅
+- [x] Own Markdown parser and renderer (headings, paragraphs, bold/italic/strikethrough, inline code, links and bare URLs, nested and ordered lists, task lists, quotes, rules); never fails, safe mid-stream (an unclosed fence runs to the end, an unclosed `**` shows as written)
+- [x] Code blocks as cards: header with the language and a Copy button (✓ for two seconds after copying); long lines scroll sideways
+- [x] Long documents a reply writes (a `markdown` or `text` block of 12+ lines) as cards with the title and first lines; tap opens them full screen with Copy and Share
+- [x] Code in Google Sans Code with highlighting (Kotlin, Java, JS/TS, Python, C/C++/C#, Rust, Go, Swift, shell, SQL, JSON, YAML/TOML, CSS, HTML/XML) in the theme's colors
+- [x] Tables: columns as wide as their content (up to 280 dp), header band, alignment from the divider row, sideways scrolling
+- [x] Citations "[1]" in the text open the source they name
+- [x] Read aloud without the markup (no asterisks or citation numbers read out)
+- [x] Tests: blocks, emphasis, code, links, citations, lists, quotes, tables, speech text, odd input; highlighting per language
 
 ## Step 7: Attachments and voice
 - [ ] Attachments table in Room (moved from step 2)

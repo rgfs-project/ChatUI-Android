@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Box
 import com.rgfs.chatui.ui.components.ActionMenu
 import com.rgfs.chatui.ui.components.MenuAction
 import com.rgfs.chatui.R
+import com.rgfs.chatui.markdown.Markdown
 import kotlinx.coroutines.launch
 
 /**
@@ -133,7 +134,7 @@ fun ReplyActions(message: Message, canRegenerate: Boolean, onRegenerate: () -> U
         }
         if (speaker != null) {
             val speaking = speaker.speakingId == message.id
-            IconButton(onClick = { speaker.toggle(message.id, message.text) }, colors = colors) {
+            IconButton(onClick = { speaker.toggle(message.id, Markdown.toSpeech(message.text)) }, colors = colors) {
                 Icon(
                     painterResource(if (speaking) R.drawable.ic_stop else R.drawable.ic_volume_up),
                     stringResource(if (speaking) R.string.stop_reading else R.string.read_aloud)

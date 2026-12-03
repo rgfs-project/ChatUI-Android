@@ -246,6 +246,48 @@ class ScreenshotTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/remember_suggestion.png")
     }
 
+    private val richReply = """
+        |## Converting temperatures
+        |
+        |The formula is **°C = (°F − 32) × 5/9**, so 350 °F is about *177 °C* [1].
+        |
+        || Oven | °F | °C |
+        ||:---|---:|---:|
+        || Moderate | 350 | 177 |
+        || Hot | 425 | 218 |
+        |
+        |1. Subtract 32
+        |2. Multiply by `5/9`
+        |   - [x] works for negatives
+        |
+        |> Fan ovens run about 20 °C hotter.
+        |
+        |```kotlin
+        |fun toCelsius(f: Double): Double = (f - 32) * 5 / 9 // exact
+        |val oven = toCelsius(350.0)
+        |```
+    """.trimMargin()
+
+    private fun rich(dark: Boolean, name: String) {
+        val question = Message(1, Role.User, "Convert 350°F to Celsius, with the code.", createdAt = 1_793_000_000_000)
+        val reply = Message(2, Role.Assistant, richReply, model = "Gemma 4 E4B", createdAt = 1_793_000_010_000, sources = listOf(Source(1, "Celsius", "Celsius")))
+        chat(dark, ChatUiState(engine = ready, currentChatId = 1, messages = listOf(question, reply)))
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    @Config(qualifiers = "w411dp-h1400dp")
+    @Test fun richReply_light() = rich(false, "rich_reply_light")
+
+    @Config(qualifiers = "w411dp-h1400dp")
+    @Test fun richReply_dark() = rich(true, "rich_reply_dark")
+
+    @Test fun documentCard() {
+        val doc = (listOf("# Weekend hike packing list", "", "A list for two days on marked trails.", "") + (1..14).map { "- Item $it" }).joinToString("\n")
+        val reply = Message(2, Role.Assistant, "Here is the list:\n\n```markdown\n$doc\n```\n\nTell me if you want it shorter.", model = "Gemma 4 E2B", createdAt = 1_793_000_010_000)
+        chat(false, ChatUiState(engine = ready, currentChatId = 1, messages = listOf(Message(1, Role.User, "Make me a packing list.", createdAt = 1_793_000_000_000), reply)))
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/document_card.png")
+    }
+
     private object NoActions : ChatListActions {
         override fun onQueryChange(query: String) {}
         override fun onNewChat() {}
