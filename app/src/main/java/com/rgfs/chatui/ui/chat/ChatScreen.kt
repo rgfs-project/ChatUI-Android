@@ -132,6 +132,7 @@ fun ChatScreen(
     onSend: (String) -> Unit,
     onStop: () -> Unit,
     onRegenerate: () -> Unit = {},
+    onEdit: (messageId: Long, text: String) -> Unit = { _, _ -> },
     onAddModel: () -> Unit = {},
     onSetThinking: (Boolean) -> Unit = {},
     onDismissError: () -> Unit = {},
@@ -246,7 +247,7 @@ fun ChatScreen(
                             item(key = message.id) {
                                 Box(ReadingWidth) {
                                     when (message.role) {
-                                        Role.User -> UserMessage(message)
+                                        Role.User -> UserMessage(message, canEdit = state.canEdit(message), onEdit = { onEdit(message.id, it) })
                                         Role.Assistant -> AssistantMessage(
                                             message,
                                             canRegenerate = i == state.messages.lastIndex && !state.isGenerating,
@@ -538,30 +539,6 @@ private fun TemporaryNotice() {
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-@Composable
-private fun UserMessage(message: Message) {
-    Column(Modifier.fillMaxWidth()) {
-        if (message.attachments.isNotEmpty()) {
-            MessageAttachments(message.attachments, alignEnd = true, modifier = Modifier.padding(start = 48.dp, bottom = if (message.text.isEmpty()) 0.dp else 8.dp))
-        }
-        if (message.text.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = MaterialTheme.shapes.extraLarge,
-                    modifier = Modifier.widthIn(max = 320.dp).padding(start = 48.dp),
-                ) {
-                    Text(
-                        message.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
-                }
-            }
-        }
     }
 }
 

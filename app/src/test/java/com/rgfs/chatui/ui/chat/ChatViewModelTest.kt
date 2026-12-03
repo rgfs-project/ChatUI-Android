@@ -200,6 +200,31 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun edit_rewritesTheMessage_dropsWhatFollowed_andAnswersAgain() {
+        waitFor { it.canSend }
+        vm.send("First question")
+        val chatId = waitFor { it.currentChatId != null }.currentChatId!!
+        savedMessages(chatId, 2)
+        waitFor { it.messages.size == 2 && !it.isGenerating }
+        vm.send("Second question")
+        savedMessages(chatId, 4)
+        val state = waitFor { it.messages.size == 4 && !it.isGenerating }
+        val first = state.messages[0]
+        assertTrue(state.canEdit(first))
+        assertFalse(state.canEdit(state.messages[1]))
+
+        vm.edit(first.id, "  Better question ")
+        runBlocking { withTimeout(10_000) { while (engine.calls.size < 3) kotlinx.coroutines.delay(10) } }
+        val saved = savedMessages(chatId, 2)
+
+        assertEquals(listOf("user", "assistant"), saved.map { it.role })
+        assertEquals(first.id, saved[0].id)
+        assertEquals("Better question", saved[0].text)
+        assertTrue(engine.calls[2].first.isEmpty())
+        assertEquals("Better question", engine.calls[2].second)
+    }
+
+    @Test
     fun reply_keepsGoing_whenTheUserOpensAnotherChat() {
         engine.gate = CompletableDeferred()
         waitFor { it.canSend }

@@ -33,6 +33,13 @@ class ChatRepository(private val dao: ChatDao) {
     }
 
     suspend fun deleteMessage(id: Long) = dao.deleteMessage(id)
+
+    /** Rewrites a message and forgets everything after it, so the chat goes on from there. */
+    suspend fun editMessage(chatId: Long, id: Long, text: String) {
+        dao.deleteMessagesAfter(chatId, id)
+        dao.updateMessageText(id, text)
+        dao.touch(chatId, System.currentTimeMillis())
+    }
     suspend fun rename(chatId: Long, title: String) = dao.rename(chatId, title.trim().ifEmpty { "Untitled chat" })
     suspend fun setPinned(chatId: Long, pinned: Boolean) = dao.setPinned(chatId, pinned)
     suspend fun moveToFolder(chatId: Long, folderId: Long?) = dao.moveToFolder(chatId, folderId)

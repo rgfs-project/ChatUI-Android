@@ -46,6 +46,12 @@ interface ChatDao {
     @Query("DELETE FROM messages WHERE id = :id")
     suspend fun deleteMessage(id: Long)
 
+    @Query("UPDATE messages SET text = :text WHERE id = :id")
+    suspend fun updateMessageText(id: Long, text: String)
+
+    @Query("DELETE FROM messages WHERE chatId = :chatId AND id > :id")
+    suspend fun deleteMessagesAfter(chatId: Long, id: Long)
+
     /** Chats whose title matches [like], or that have a message matching the FTS query [match]. */
     @Query(
         """

@@ -323,6 +323,17 @@ class ScreenshotTest {
     private val vision = ready.copy(model = LocalModel("/models/gemma-4-E4B-it.litertlm", "Gemma 4 E4B", 3_650_000_000), supportsImages = true)
 
     // Two files waiting in the composer, then a sent message with a photo and a file.
+    @Test fun editMessage() {
+        val done = conversation.copy(
+            messages = conversation.messages + Message(4, Role.Assistant, "The 85mm f/1.2 L.", model = "Gemma 4 E2B", createdAt = 1_793_090_010_000),
+        )
+        chat(false, done)
+        compose.onNodeWithText("Which one would you get for portraits?").performClick()
+        compose.onNodeWithText("Edit").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/edit_message.png")
+    }
+
     @Test fun attachments() {
         val question = Message(1, Role.User, "What lens is this, and does it match the list?", createdAt = 1_793_000_000_000, attachments = listOf(photo("lens.jpg"), textFile("lens-list.md", 2_400)))
         val reply = Message(

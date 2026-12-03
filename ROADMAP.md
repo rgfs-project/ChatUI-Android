@@ -2,7 +2,7 @@
 
 A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a commit that compiles. Items are ticked only once they are built and the app compiles. Items that also need testing on a real phone are marked 📱.
 
-**Status:** Steps 4 to 10 done: version 1.0.0 builds. Step 3's in-place edit and the on-phone checks remain.
+**Status:** Steps 4 to 10 done: version 1.0.0 builds. The on-phone checks remain.
 
 ## Planning
 - [x] Plan written ([PLAN.md](PLAN.md))
@@ -58,7 +58,7 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [x] Per-model sampling presets (Gemma 4, Qwen3.5 thinking / non-thinking, presence penalty)
 - [x] Each reply labeled with its model
 - [x] Action row under each reply: Copy, Read aloud (on-device `TextToSpeech`), Share, ⋮ Regenerate on the last reply
-- [ ] Edit a sent message in place (Cancel / Send), then resend from there
+- [x] Edit a sent message in place (tap the message → Edit; Cancel / Send), then resend from there; turns already summarized stay as they are
 - [x] Fast-path context trimming (drop oldest exchanges, last-resort prompt truncation; tool-result stubs come with tools in step 5)
 - [x] Loading state and clear error messages (missing file, not a LiteRT-LM model, load failure, copy failure, not enough storage)
 - [x] Tests: trimming, presets and model names, view model against a fake engine (streaming, saved thinking, Stop, Regenerate, background reply)

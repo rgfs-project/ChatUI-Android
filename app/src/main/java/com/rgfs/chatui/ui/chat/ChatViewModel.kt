@@ -160,6 +160,13 @@ data class ChatUiState(
 
     /** Sending works once a model is ready or loading (the reply waits for it). */
     val canSend: Boolean get() = !busyElsewhere && (engine is EngineState.Ready || engine is EngineState.Loading)
+
+    /**
+     * A sent message can be rewritten while nothing is being written, unless it is already
+     * only in summaries (the ledger can't take a turn back).
+     */
+    fun canEdit(message: Message): Boolean =
+        message.role == Role.User && !isGenerating && canSend && (summarizedUpTo.let { it == null || message.id > it })
 }
 
 private data class Session(
@@ -403,6 +410,29 @@ class ChatViewModel(
                 repository.deleteMessage(last.id)
             }
             reply(history, prompt, session.value, imagesOf(question.attachments))
+        }
+    }
+
+    /** Rewrites a sent message in place, drops everything after it, and answers it again. */
+    fun edit(messageId: Long, text: String) {
+        val typed = text.trim()
+        val current = state.value
+        val index = current.messages.indexOfFirst { it.id == messageId }
+        val message = current.messages.getOrNull(index) ?: return
+        if (!current.canEdit(message) || typed.isEmpty() && message.attachments.isEmpty()) return
+        val prompt = AttachmentPrompt.compose(typed, message.attachments, maxFileChars(current.contextTokens, message.attachments))
+        val history = current.messages.subList(0, index).toTurns(current.contextTokens)
+        error.value = null
+        job = viewModelScope.launch {
+            compactJob?.cancelAndJoin()
+            val s = session.value
+            if (s.temporary) {
+                session.update { it.copy(temporaryMessages = it.temporaryMessages.take(index) + message.copy(text = typed)) }
+            } else {
+                val chatId = s.chatId ?: return@launch
+                repository.editMessage(chatId, messageId, typed)
+            }
+            reply(history, prompt, session.value, imagesOf(message.attachments))
         }
     }
 
