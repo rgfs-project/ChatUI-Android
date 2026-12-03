@@ -14,12 +14,19 @@ An offline-first AI chat app for Android. A model running on the phone answers q
 1. **Design the way Google intends.** Follow the **Material 3 (Expressive)** guidelines (m3.material.io) and Android's design guidance as written, without inventing a custom design language:
    - **Stock components with their default tokens** (color roles, type scale, shapes, elevation, motion). No custom-drawn widgets where a Material component exists. Theming changes only fonts and the seed color.
    - **For patterns the guidelines don't cover** (chat layouts, streaming replies), follow how **Google's own apps** do it, such as Gemini and Google Messages.
-   - **The reference screenshot (iOS) sets only the content and layout:** a clean top bar, the user's messages as bubbles, assistant replies as full-width text, and a bottom input area. On Android these become a `CenterAlignedTopAppBar`, a `ModalNavigationDrawer` for chats, and a bottom input bar built from a Material text field and icon buttons.
+   - **The reference screenshot (iOS) sets only the content and layout:** a clean top bar, the user's messages as bubbles, assistant replies as full-width text, and a bottom input area. On Android these become a small top app bar, a modal expanded navigation rail for the chat list, and a bottom input area built from a Material text field and icon buttons.
    - **Platform behavior:** dynamic color (Material You), edge-to-edge, predictive back, IME insets, haptics, ripples, system dialogs and share sheet, per-app language, and adaptive layouts for tablets and foldables.
    - **Accessibility:** 48 dp touch targets, TalkBack labels on every control, support for font scaling, and contrast that comes from Material's color roles.
+   - **Material 3 Expressive rules that apply here** (from m3.material.io, read 2026-12-03):
+     - **Chat list:** the navigation drawer is *no longer recommended* in M3 Expressive. Use a **modal expanded navigation rail** (`ModalWideNavigationRail`), opened from the menu button and dismissed by tapping the scrim or swiping. On large screens it becomes a permanent expanded rail.
+     - **Top app bar:** the small app bar, with leading menu button, title or model picker, and **at most 1–2 actions** (New chat). *Avoid an overflow menu in the app bar*; secondary actions (rename, delete, settings) go in the chat list or on the chat itself. The center-aligned and baseline medium/large app bars are deprecated.
+     - **Wait indicators, by expected wait:** under 200 ms, show nothing. 200 ms–5 s (time to first token, a Kiwix search): the **loading indicator**, a shape-morphing Material shape (`LoadingIndicator`). Over 5 s (loading a model, downloads, indexing): a **progress indicator**, determinate when progress is known. Never turn a loading indicator into a progress indicator.
+     - **Motion:** the **physics-based spring system** with the **expressive** motion scheme (`MotionScheme.expressive()`) and its spring tokens (fast/default/slow × spatial/effects). No hand-picked durations or easing curves.
+     - **Icon buttons:** Send is the one **filled** icon button on the screen (Stop replaces it while streaming). Attach, mic and the Kiwix toggle are standard or tonal; the Kiwix toggle and thinking toggle are *toggle* icon buttons. Group them in a **button group** so they react to each other when pressed. Touch targets are at least 48 dp.
+     - **Toolbars:** the baseline bottom app bar is deprecated. Contextual actions (for example, on a selected message: copy, share, regenerate) use a **floating toolbar**.
    - **AI-specific visuals follow Google's Gemini design principles** ([Illustrating the Gemini App](https://design.google/library/gemini-ai-visual-design)), in our own colors:
      - **Gradients show the AI working.** Each has a sharp, almost opaque leading edge that diffuses at the tail and points the eye to what matters. Uses: the "thinking" indicator, a streaming reply as it arrives, and voice input. Colors come from the user's dynamic color scheme (primary → tertiary), not Gemini's brand colors.
-     - **Circles and rounded shapes.** Rounded containers and buttons from Material shapes. The thinking state is a soft, blurred Material shape that pulses.
+     - **Circles and rounded shapes.** Rounded containers and buttons from Material shapes. The thinking state uses the M3 Expressive shape-morphing loading indicator, softened with the gradient.
      - **Motion with purpose.** Every animation has a clear start and end that follows the user's action: anticipation, then release. A rippling radial gradient reacts to the voice level while listening. Gradients introduce new feature icons.
      - **Soft and transparent.** Show what the model is doing (thinking, searching the Kiwix library, reading an article) with clear wording and gentle motion, so it never looks frozen. Errors are forgiving and say how to fix them.
      - **Not copied:** the Gemini sparkle icon, its name, and its exact gradient palette.
@@ -88,7 +95,7 @@ Source column: **P** = Android platform, **J** = Jetpack/AndroidX, **G** = Googl
 
 | Area | Choice | Source |
 |---|---|---|
-| Language and UI | Kotlin, Jetpack Compose, Material 3 (Expressive), dynamic color | J |
+| Language and UI | Kotlin, Jetpack Compose, Material 3 with the Expressive APIs (`MaterialExpressiveTheme`, `MotionScheme`, `LoadingIndicator`, `ModalWideNavigationRail`, button groups, floating toolbars), dynamic color | J |
 | Architecture | Single activity, ViewModel + StateFlow, Navigation Compose | J |
 | Local inference (primary) | LiteRT-LM (GPU/NPU, Kotlin API) | G |
 | Local inference (secondary) | llama.cpp via the NDK, for GGUF files | 3P (no native equivalent for GGUF) |
@@ -115,7 +122,7 @@ Source column: **P** = Android platform, **J** = Jetpack/AndroidX, **G** = Googl
 
 ### Offline core
 1. **Chat screen** in the layout of the reference screenshot, built from Material 3 components:
-   - **Top bar:** menu (opens the chat drawer), new chat, and an overflow menu.
+   - **Top bar:** menu (opens the chat list), model picker as the title, and New chat. No overflow menu.
    - **Messages:** the user's in rounded bubbles on the right; the assistant's as full-width text with no bubble.
    - **Input pill:** a floating bar with **+** (attachments), a text field, a mic button, and a send button that becomes a stop button while a reply is streaming.
    - **↓ button:** appears when scrolled up, to jump to the latest message.
@@ -126,7 +133,7 @@ Source column: **P** = Android platform, **J** = Jetpack/AndroidX, **G** = Googl
    - **Tools:** the model can also call `kiwix_search` and `kiwix_read` itself. Malformed tool calls are repaired, as in Studio.
    - **Sources:** 📚 chips on answers open a built-in offline article reader.
    - **Toggle:** lookups can be turned off from the input bar.
-4. **Conversations:** saved on the device, listed in a drawer, auto-titled from the first message; delete and rename.
+4. **Conversations:** saved on the device, listed in the navigation rail, auto-titled from the first message; delete and rename.
 5. **Markdown and code blocks**, with a copy button.
 6. **Image attachments:** understood on the device by Gemma 4.
 7. **Voice input:** Android's on-device `SpeechRecognizer` (offline, Android 12+), with Gemma 4 audio input as an option.
@@ -148,7 +155,7 @@ app/src/main/
     kiwix/       ZIM library, search, retrieval
     online/      downloads, web search, Claude client
     ui/chat/     ChatScreen, MessageBubble, AssistantMessage, InputBar, CodeBlock, SourceChips
-    ui/drawer/   ConversationDrawer
+    ui/chatlist/ Chat list (modal expanded navigation rail)
     ui/reader/   Offline article reader
     ui/settings/ Settings, model manager, library manager
     ui/theme/    Theme, colors, typography (Google Sans)
@@ -163,7 +170,7 @@ app/src/main/
 Each step ends with a commit that compiles.
 
 1. Project skeleton, fonts, icons, theme, and the chat UI with fake replies.
-2. Room storage, conversation drawer, settings screen.
+2. Room storage, chat list, settings screen.
 3. LiteRT-LM engine: model loading, GPU/CPU, streaming, stop, thinking toggle, presets.
 4. Kiwix: library, search, retrieval, source chips, article reader.
 5. Markdown and code blocks.
