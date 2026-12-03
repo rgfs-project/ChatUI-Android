@@ -259,6 +259,9 @@ private val ContentStart = 16.dp
 /** One touch target tall: Android's 48dp minimum. */
 private val RowHeight = 48.dp
 
+/** Navigation drawer items are 56dp tall in Material 3. */
+private val ItemHeight = 56.dp
+
 @Composable
 private fun TimeGroup.label(): String = when (this) {
     TimeGroup.Today -> stringResource(R.string.today)
@@ -473,7 +476,7 @@ private fun ListRow(
     onLongClick: (() -> Unit)? = null,
     icon: Int? = null,
     indent: Boolean = false,
-    height: androidx.compose.ui.unit.Dp? = RowHeight,
+    height: androidx.compose.ui.unit.Dp? = ItemHeight,
     supporting: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null,

@@ -869,4 +869,4 @@ private fun ToolChip(label: Int, icon: Int, onClick: () -> Unit) {
 }
 
 /** The filled Send and Stop button: a large circle, the composer's main action. */
-private val SendSize = 44.dp
+private val SendSize = 48.dp
