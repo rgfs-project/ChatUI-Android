@@ -59,7 +59,6 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [x] Each reply labeled with its model
 - [x] Action row under each reply: Copy, Read aloud (on-device `TextToSpeech`), Share, ⋮ Regenerate on the last reply
 - [ ] Edit a sent message in place (Cancel / Send), then resend from there
-- [x] One-line note under the input: "AI on your phone can make mistakes. Check important info."
 - [x] Fast-path context trimming (drop oldest exchanges, last-resort prompt truncation; tool-result stubs come with tools in step 5)
 - [x] Loading state and clear error messages (missing file, not a LiteRT-LM model, load failure, copy failure, not enough storage)
 - [x] Tests: trimming, presets and model names, view model against a fake engine (streaming, saved thinking, Stop, Regenerate, background reply)

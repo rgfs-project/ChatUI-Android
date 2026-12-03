@@ -265,14 +265,7 @@ fun ChatScreen(
                     onSetThinking = onSetThinking,
                     onSend = onSend,
                     onStop = onStop,
-                    modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = MaxContentWidth),
-                )
-                Text(
-                    stringResource(R.string.disclaimer),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).widthIn(max = MaxContentWidth),
                 )
             }
         }
