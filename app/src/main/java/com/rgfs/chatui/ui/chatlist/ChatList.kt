@@ -151,8 +151,14 @@ fun ChatList(
             }
 
             sectionHeader("folders", isCollapsed("folders"), { toggle("folders") }, action = {
+                // Sized and colored to match the section label, not the rows; still a 48dp target.
                 IconButton(onClick = { actions.onShowDialog(ChatListDialog.NewFolder()) }) {
-                    Icon(painterResource(R.drawable.ic_add), stringResource(R.string.new_folder))
+                    Icon(
+                        painterResource(R.drawable.ic_add),
+                        stringResource(R.string.new_folder),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }) { stringResource(R.string.folders) }
             if (!isCollapsed("folders")) folders.forEach { folder ->
@@ -297,7 +303,12 @@ private fun ChatRow(
             trailing = if (selected || hovered || focused || menu) {
                 {
                     IconButton(onClick = { menu = true }) {
-                        Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.chat_options, chat.title))
+                        Icon(
+                            painterResource(R.drawable.ic_more_vert),
+                            stringResource(R.string.chat_options, chat.title),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
             } else null,
@@ -344,7 +355,9 @@ private fun FolderRow(folder: FolderEntity, expanded: Boolean, onToggle: () -> U
                 Icon(
                     painterResource(if (expanded) R.drawable.ic_keyboard_arrow_down else R.drawable.ic_keyboard_arrow_right),
                     contentDescription = stringResource(if (expanded) R.string.collapse_folder else R.string.expand_folder),
-                    modifier = Modifier.padding(end = 12.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // Centered where the 20dp ⋮ and + sit inside their 48dp buttons.
+                    modifier = Modifier.padding(end = 14.dp).size(20.dp),
                 )
             },
         ) {
