@@ -8,9 +8,13 @@ import androidx.compose.material3.Button
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.contentDescription
@@ -131,10 +135,19 @@ fun ChatList(
         ) {
             if (searching) {
                 val focus = remember { FocusRequester() }
-                LaunchedEffect(Unit) { focus.requestFocus() }
+                val keyboard = LocalSoftwareKeyboardController.current
+                // Focus alone doesn't always raise the keyboard (inside a sliding drawer especially),
+                // so ask for it too, once the field is laid out.
+                LaunchedEffect(Unit) {
+                    withFrameNanos { }
+                    focus.requestFocus()
+                    keyboard?.show()
+                }
                 BasicTextField(
                     state = search,
                     lineLimits = TextFieldLineLimits.SingleLine,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    onKeyboardAction = { keyboard?.hide() },
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     modifier = Modifier.weight(1f).focusRequester(focus),
@@ -149,6 +162,7 @@ fun ChatList(
                 )
                 RoundButton(R.drawable.ic_close, stringResource(R.string.clear_search)) {
                     search.clearText()
+                    keyboard?.hide()
                     searching = false
                 }
             } else {
