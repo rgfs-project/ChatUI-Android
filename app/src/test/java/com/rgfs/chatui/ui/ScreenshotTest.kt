@@ -4,8 +4,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -44,23 +44,29 @@ class ScreenshotTest {
         title = "Canon ED lenses",
         currentChatId = 1,
         messages = listOf(
-            Message(1, Role.User, "How much does a Canon ED lens cost?"),
+            Message(1, Role.User, "How much does a Canon ED lens cost?", createdAt = 1_793_000_000_000),
             Message(
                 2, Role.Assistant,
                 "It depends on the lens. Canon used the ED (extra-low dispersion) label on older FD lenses; " +
                     "today they say UD. Used FD lenses with ED glass usually sell for a few hundred dollars, " +
                     "while long telephotos cost much more.",
                 model = "Gemma 4 E2B",
+                createdAt = 1_793_000_020_000,
             ),
-            Message(3, Role.User, "Which one would you get for portraits?"),
+            Message(3, Role.User, "Which one would you get for portraits?", createdAt = 1_793_090_000_000),
         ),
     )
 
+    private val day = 86_400_000L
+    private val now = System.currentTimeMillis()
     private val chats = listOf(
-        ChatListItem(1, "Canon ED lenses", null, pinned = true, updatedAt = 3),
-        ChatListItem(2, "Sourdough starter smells like acetone", 1, pinned = false, updatedAt = 2),
-        ChatListItem(3, "Roman aqueducts", null, pinned = false, updatedAt = 1),
-        ChatListItem(4, "Packing list for a weekend hike", null, pinned = false, updatedAt = 0),
+        ChatListItem(1, "Canon ED lenses", null, pinned = true, updatedAt = now),
+        ChatListItem(3, "Roman aqueducts", null, pinned = false, updatedAt = now - 1000),
+        ChatListItem(5, "Why is the sky blue at noon but red at sunset?", null, pinned = false, updatedAt = now - 2000),
+        ChatListItem(2, "Sourdough starter smells like acetone", 1, pinned = false, updatedAt = now - day),
+        ChatListItem(4, "Packing list for a weekend hike", null, pinned = false, updatedAt = now - day),
+        ChatListItem(6, "Convert 350°F to Celsius", null, pinned = false, updatedAt = now - 4 * day),
+        ChatListItem(7, "Train times Zürich to Bern", null, pinned = false, updatedAt = now - 60 * day),
     )
 
     private fun chat(dark: Boolean, state: ChatUiState) = compose.setContent {
@@ -80,7 +86,7 @@ class ScreenshotTest {
                 ChatList(
                     chats = chats,
                     folders = listOf(FolderEntity(1, "Cooking", 0)),
-                    currentChatId = 1,
+                    currentChatId = 3,
                     temporary = false,
                     query = query,
                     searchResults = hits,
@@ -92,6 +98,17 @@ class ScreenshotTest {
     }
 
     @Test fun chatList() { list(); compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_list.png") }
+
+    @Test fun chatList_noFolders() {
+        compose.setContent {
+            ChatUITheme(themeMode = ThemeMode.Dark, dynamicColor = false) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                    ChatList(chats.map { it.copy(folderId = null) }, emptyList(), 3, false, "", emptyList(), NoActions, Modifier.fillMaxHeight())
+                }
+            }
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_list_dark.png")
+    }
 
     @Test fun chatList_search() {
         list("aceton", listOf(SearchHit(2, "Sourdough starter smells like acetone", "…My starter smells like acetone, is that normal?")))

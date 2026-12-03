@@ -35,6 +35,8 @@ data class Message(
     /** True while the assistant is still writing this message. */
     val streaming: Boolean = false,
     val model: String? = null,
+    /** When the message was written, in epoch milliseconds. */
+    val createdAt: Long = System.currentTimeMillis(),
 )
 
 data class ChatUiState(
@@ -212,6 +214,7 @@ class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
         role = if (role == "user") Role.User else Role.Assistant,
         text = text,
         model = model,
+        createdAt = createdAt,
     )
 
     companion object {

@@ -22,7 +22,10 @@
     <string name="temporary_notice">Temporary chat · not saved</string>
     <string name="pinned">Pinned</string>
     <string name="folders">Folders</string>
-    <string name="recent">Recent</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="previous_7_days">Previous 7 days</string>
+    <string name="previous_30_days">Previous 30 days</string>
     <string name="new_folder">New folder</string>
     <string name="expand_folder">Show chats in folder</string>
     <string name="collapse_folder">Hide chats in folder</string>

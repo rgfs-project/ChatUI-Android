@@ -35,7 +35,10 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [x] Settings screen: theme (system/light/dark), dynamic color, delete all chats, version
 - [x] DataStore for settings
 - [x] Large-screen layout: permanent expanded rail on tablets and foldables
-- [x] Unit tests (Robolectric): saving, search, delete cascade, folder delete, titles
+- [x] Chat list layout: one left edge, 48dp rows, title + search button, chats grouped by time (Today, Yesterday, Previous 7/30 days, months), Settings fixed at the bottom
+- [x] Timestamps in the chat: date and time above the first message and after gaps of 30+ minutes
+- [x] Temporary chat toggle in the top bar of an empty chat
+- [x] Unit tests (Robolectric): saving, search, delete cascade, folder delete, titles, time groups
 - [ ] Moved to step 7: attachments table (it comes with image input)
 - [ ] Moved to Later: accent color picker for phones without dynamic color (they get the default palette for now)
 - [ ] 📱 Check on a real phone: list gestures, dialogs, search, settings, tablet/foldable layout
@@ -48,7 +51,9 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [ ] Thinking toggle; collapsible reasoning with "Thought for Ns"
 - [ ] Per-model sampling presets (Gemma 4, Qwen3.5)
 - [ ] Each reply labeled with its model
-- [ ] Message actions in a floating toolbar: Copy, Edit and resend, Regenerate, Delete, Share
+- [ ] Action row under each reply: Copy, Read aloud (on-device `TextToSpeech`), Share, ⋮ (Regenerate, Delete)
+- [ ] Edit a sent message in place (Cancel / Send), then resend from there
+- [ ] One-line note above the input: "AI can make mistakes. Check important info."
 - [ ] Fast-path context trimming (stub old tool results, drop oldest turns, last-resort truncation)
 - [ ] Progress indicator while a model loads; clear error messages
 - [ ] 📱 Measure speed and memory on the test phone (12 GB RAM): E2B and E4B, GPU and CPU

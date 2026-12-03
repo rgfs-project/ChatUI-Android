@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -32,7 +31,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -63,6 +61,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import android.text.format.DateFormat
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import java.time.Instant
+import java.time.Year
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import androidx.compose.material3.FilledTonalIconToggleButton
+import androidx.compose.material3.IconButtonDefaults
 import com.rgfs.chatui.R
 import kotlinx.coroutines.launch
 
@@ -104,14 +111,30 @@ fun ChatScreen(
                         }
                     },
                     actions = {
-                        IconButton(onClick = onNewChat) {
-                            Icon(painterResource(R.drawable.ic_edit_square), stringResource(R.string.new_chat))
+                        if (state.messages.isEmpty()) {
+                            // A new chat can be made temporary before the first message.
+                            FilledTonalIconToggleButton(
+                                checked = state.temporary,
+                                onCheckedChange = onSetTemporary,
+                                colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+                                    containerColor = Color.Transparent,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                ),
+                            ) {
+                                Icon(painterResource(R.drawable.ic_history_toggle_off), stringResource(R.string.temporary_chat))
+                            }
+                        } else {
+                            IconButton(onClick = onNewChat) {
+                                Icon(painterResource(R.drawable.ic_edit_square), stringResource(R.string.new_chat))
+                            }
                         }
                     },
                     scrollBehavior = scrollBehavior,
                 )
                 if (state.messages.isEmpty()) {
-                    EmptyState(state.temporary, onSetTemporary, Modifier.weight(1f))
+                    EmptyState(state.temporary, Modifier.weight(1f))
                 } else {
                     LazyColumn(
                         state = listState,
@@ -124,11 +147,17 @@ fun ChatScreen(
                         if (state.temporary) {
                             item(key = "temporary") { Box(ReadingWidth) { TemporaryNotice() } }
                         }
-                        items(state.messages, key = { it.id }) { message ->
-                            Box(ReadingWidth) {
-                                when (message.role) {
-                                    Role.User -> UserMessage(message)
-                                    Role.Assistant -> AssistantMessage(message)
+                        state.messages.forEachIndexed { i, message ->
+                            val previous = state.messages.getOrNull(i - 1)
+                            if (previous == null || message.createdAt - previous.createdAt > TIMESTAMP_GAP_MS) {
+                                item(key = "t${message.id}") { Timestamp(message.createdAt) }
+                            }
+                            item(key = message.id) {
+                                Box(ReadingWidth) {
+                                    when (message.role) {
+                                        Role.User -> UserMessage(message)
+                                        Role.Assistant -> AssistantMessage(message)
+                                    }
                                 }
                             }
                         }
@@ -168,6 +197,29 @@ fun ChatScreen(
     }
 }
 
+/** A new timestamp is shown above a message written this long after the one before it. */
+private const val TIMESTAMP_GAP_MS = 30 * 60 * 1000L
+
+/** A centered date and time above a conversation, like "Fri, Oct 30, 12:18 AM", in the phone's locale and clock format. */
+@Composable
+private fun Timestamp(millis: Long) {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val text = remember(millis, locale) {
+        val time = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+        val clock = if (DateFormat.is24HourFormat(context)) "Hm" else "hm"
+        val year = if (time.year != Year.now().value) "y" else ""
+        val pattern = DateFormat.getBestDateTimePattern(locale, "EEEMMMd$year$clock")
+        time.format(DateTimeFormatter.ofPattern(pattern, locale))
+    }
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 8.dp),
+    )
+}
+
 /** Keeps lines readable on tablets and foldables; phones use the full width. */
 internal val MaxContentWidth = 768.dp
 private val ReadingWidth = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth()
@@ -202,7 +254,7 @@ private fun ModelPicker(state: ChatUiState, onSelectModel: (String) -> Unit) {
 }
 
 @Composable
-private fun EmptyState(temporary: Boolean, onSetTemporary: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+private fun EmptyState(temporary: Boolean, modifier: Modifier = Modifier) {
     Column(
         modifier.fillMaxWidth().padding(horizontal = 32.dp),
         verticalArrangement = Arrangement.Center,
@@ -219,13 +271,6 @@ private fun EmptyState(temporary: Boolean, onSetTemporary: (Boolean) -> Unit, mo
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.size(16.dp))
-        FilterChip(
-            selected = temporary,
-            onClick = { onSetTemporary(!temporary) },
-            label = { Text(stringResource(R.string.temporary_chat)) },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_history_toggle_off), contentDescription = null, modifier = Modifier.size(18.dp)) },
         )
         Spacer(Modifier.size(96.dp))
     }

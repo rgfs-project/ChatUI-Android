@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -177,11 +178,14 @@ fun SettingsScreen(
             title = { Text(stringResource(R.string.delete_all_chats_title)) },
             text = { Text(stringResource(R.string.delete_all_chats_body)) },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteAllChats()
-                    confirmDeleteAll = false
-                    onAllChatsDeleted()
-                }) { Text(stringResource(R.string.delete_all)) }
+                TextButton(
+                    onClick = {
+                        viewModel.deleteAllChats()
+                        confirmDeleteAll = false
+                        onAllChatsDeleted()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text(stringResource(R.string.delete_all)) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDeleteAll = false }) { Text(stringResource(R.string.cancel)) }
