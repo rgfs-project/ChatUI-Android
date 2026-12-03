@@ -26,11 +26,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -244,6 +246,7 @@ private fun Timestamp(millis: Long) {
 internal val MaxContentWidth = 768.dp
 private val ReadingWidth = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth()
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ModelPicker(state: ChatUiState, onSelectModel: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -256,24 +259,28 @@ private fun ModelPicker(state: ChatUiState, onSelectModel: (String) -> Unit) {
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            state.availableModels.forEach { name ->
-                DropdownMenuItem(
-                    text = { Text(name) },
-                    onClick = {
-                        onSelectModel(name)
-                        open = false
-                    },
-                    trailingIcon = if (name == state.modelName) {
-                        { Icon(painterResource(R.drawable.ic_check), contentDescription = null) }
-                    } else null,
-                )
+        DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
+            val models = state.availableModels
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                models.forEachIndexed { i, name ->
+                    SelectableDropdownMenuItem(
+                        selected = name == state.modelName,
+                        onClick = {
+                            onSelectModel(name)
+                            open = false
+                        },
+                        text = { Text(name) },
+                        shapes = MenuDefaults.itemShape(i, models.size),
+                        selectedLeadingIcon = { Icon(painterResource(R.drawable.ic_check), contentDescription = null) },
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun EmptyState(temporary: Boolean, modifier: Modifier = Modifier) {
     Column(
         modifier.fillMaxWidth().padding(horizontal = 32.dp),
@@ -282,7 +289,7 @@ private fun EmptyState(temporary: Boolean, modifier: Modifier = Modifier) {
     ) {
         Text(
             stringResource(if (temporary) R.string.temporary_title else R.string.empty_title),
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineSmallEmphasized,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.size(8.dp))

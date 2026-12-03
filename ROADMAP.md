@@ -35,11 +35,12 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [x] Settings screen: theme (system/light/dark), dynamic color, delete all chats, version
 - [x] DataStore for settings
 - [x] Large-screen layout: permanent expanded rail on tablets and foldables
-- [x] Chat list layout: one left edge, 48dp rows, title + search button, chats grouped by time (Today, Yesterday, Previous 7/30 days, months), Settings fixed at the bottom
+- [x] Chat list layout: one left edge, 48dp rows, contained search bar on top, chats grouped by time (Today, Yesterday, Previous 7/30 days, months), New chat extended FAB and Settings at the bottom
 - [x] Timestamps in the chat: date and time above the first message and after gaps of 30+ minutes
 - [x] Temporary chat toggle in the top bar of an empty chat
 - [x] Collapsible sections in the chat list; New chat highlighted while on an empty chat
 - [x] Input: attach button in its own circle beside the pill; tonal mic button
+- [x] Material 3 pass (I/O 2026 guidance): contained `SearchBar`, Expressive vertical menus for chat, folder, reply and model menus (replacing bottom sheets and plain dropdowns), default list selection colors, 24dp icons in 48dp buttons, Google Sans Flex across the baseline and emphasized type scales
 - [x] Unit tests (Robolectric): saving, search, delete cascade, folder delete, titles, time groups
 - [ ] Moved to step 7: attachments table (it comes with image input)
 - [ ] Moved to Later: accent color picker for phones without dynamic color (they get the default palette for now)

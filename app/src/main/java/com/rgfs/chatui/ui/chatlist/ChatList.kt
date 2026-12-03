@@ -1,60 +1,67 @@
 package com.rgfs.chatui.ui.chatlist
 
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SearchBar
+import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalConfiguration
-import java.time.format.DateTimeFormatter
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import com.rgfs.chatui.R
 import com.rgfs.chatui.data.ChatListItem
 import com.rgfs.chatui.data.FolderEntity
 import com.rgfs.chatui.data.SearchHit
+import com.rgfs.chatui.ui.components.ActionMenu
+import com.rgfs.chatui.ui.components.MenuAction
+import java.time.Year
+import java.time.format.DateTimeFormatter
 
 /** Everything the chat list can ask the app to do. */
 interface ChatListActions {
@@ -62,24 +69,24 @@ interface ChatListActions {
     fun onNewChat()
     fun onTemporaryChat()
     fun onOpenChat(id: Long)
-    fun onChatMenu(chat: ChatListItem)
-    fun onFolderMenu(folder: FolderEntity)
-    fun onNewFolder()
+    fun onSetPinned(chat: ChatListItem, pinned: Boolean)
+    /** Rename, move, delete and new-folder dialogs. */
+    fun onShowDialog(dialog: ChatListDialog)
     fun onOpenSettings()
 }
 
 /**
- * The chat list shown in the navigation rail. A fixed search field on top, one scrolling list
- * (New chat, Temporary chat, pinned chats, folders, chats grouped by time), and Settings fixed at
- * the bottom. Icons, section headers and chat titles all start on the same line ([ContentStart]).
+ * The chat list inside the navigation rail: a contained search bar, Temporary chat, pinned
+ * chats, folders and chats grouped by time, with New chat and Settings at the bottom. Icons, section
+ * headers and chat titles share one leading edge.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatList(
     chats: List<ChatListItem>,
     folders: List<FolderEntity>,
     currentChatId: Long?,
     temporary: Boolean,
-    query: String,
     searchResults: List<SearchHit>,
     actions: ChatListActions,
     modifier: Modifier = Modifier,
@@ -90,32 +97,44 @@ fun ChatList(
     fun toggle(key: String) { collapsed[key] = !isCollapsed(key) }
     val groups = remember(chats) { groupByTime(chats.filter { !it.pinned && it.folderId == null }) }
 
-    var searching by rememberSaveable { mutableStateOf(false) }
+    val search = rememberTextFieldState()
+    LaunchedEffect(search) { snapshotFlow { search.text.toString() }.collect(actions::onQueryChange) }
+    val query = search.text.toString()
 
     Column(modifier.width(320.dp).fillMaxHeight()) {
-        if (searching || query.isNotEmpty()) {
-            SearchField(query, actions::onQueryChange, onClose = {
-                actions.onQueryChange("")
-                searching = false
-            })
-        } else {
-            Header(onSearch = { searching = true })
-        }
+        val searchBarState = rememberSearchBarState()
+        SearchBar(
+            state = searchBarState,
+            inputField = {
+                SearchBarDefaults.InputField(
+                    textFieldState = search,
+                    searchBarState = searchBarState,
+                    onSearch = {},
+                    placeholder = { Text(stringResource(R.string.search_chats)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { search.clearText() }) {
+                                Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search))
+                            }
+                        }
+                    } else null,
+                )
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = RowInset).padding(top = 4.dp, bottom = 8.dp),
+        )
 
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 8.dp)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        // Bottom padding lets the last chat scroll clear of the New chat button.
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
             if (query.isNotBlank()) {
                 searchResults(query, searchResults, currentChatId, actions)
                 return@LazyColumn
             }
 
-            item(key = "new") {
-                ListRow(selected = currentChatId == null && !temporary, onClick = actions::onNewChat, icon = R.drawable.ic_edit_square, modifier = Modifier.height(RowHeight)) {
-                    Text(stringResource(R.string.new_chat), style = MaterialTheme.typography.labelLarge)
-                }
-            }
             item(key = "temporary") {
-                ListRow(selected = temporary, onClick = actions::onTemporaryChat, icon = R.drawable.ic_history_toggle_off, modifier = Modifier.height(RowHeight)) {
-                    Text(stringResource(R.string.temporary_chat), style = MaterialTheme.typography.labelLarge)
+                ListRow(selected = temporary, onClick = actions::onTemporaryChat, icon = R.drawable.ic_history_toggle_off) {
+                    Text(stringResource(R.string.temporary_chat))
                 }
             }
 
@@ -123,32 +142,23 @@ fun ChatList(
             if (pinned.isNotEmpty()) {
                 sectionHeader("pinned", isCollapsed("pinned"), { toggle("pinned") }) { stringResource(R.string.pinned) }
                 if (!isCollapsed("pinned")) {
-                    items(pinned, key = { "p${it.id}" }) { ChatRow(it, it.id == currentChatId, actions) }
+                    items(pinned, key = { "p${it.id}" }) { ChatRow(it, it.id == currentChatId, folders, actions) }
                 }
             }
 
             sectionHeader("folders", isCollapsed("folders"), { toggle("folders") }, action = {
-                IconButton(onClick = actions::onNewFolder) {
-                    Icon(
-                        painterResource(R.drawable.ic_add),
-                        stringResource(R.string.new_folder),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                IconButton(onClick = { actions.onShowDialog(ChatListDialog.NewFolder()) }) {
+                    Icon(painterResource(R.drawable.ic_add), stringResource(R.string.new_folder))
                 }
             }) { stringResource(R.string.folders) }
             if (!isCollapsed("folders")) folders.forEach { folder ->
                 val inFolder = chats.filter { it.folderId == folder.id && !it.pinned }
                 val open = expandedFolders[folder.id] ?: inFolder.any { it.id == currentChatId }
                 item(key = "f${folder.id}") {
-                    FolderRow(
-                        folder = folder,
-                        expanded = open,
-                        onToggle = { expandedFolders[folder.id] = !open },
-                        onMenu = { actions.onFolderMenu(folder) },
-                    )
+                    FolderRow(folder, expanded = open, onToggle = { expandedFolders[folder.id] = !open }, actions = actions)
                 }
                 if (open) {
-                    items(inFolder, key = { "fc${it.id}" }) { ChatRow(it, it.id == currentChatId, actions, indent = true) }
+                    items(inFolder, key = { "fc${it.id}" }) { ChatRow(it, it.id == currentChatId, folders, actions, indent = true) }
                 }
             }
 
@@ -156,73 +166,37 @@ fun ChatList(
                 val key = group.toString()
                 sectionHeader(key, isCollapsed(key), { toggle(key) }) { group.label() }
                 if (!isCollapsed(key)) {
-                    items(inGroup, key = { "r${it.id}" }) { ChatRow(it, it.id == currentChatId, actions) }
+                    items(inGroup, key = { "r${it.id}" }) { ChatRow(it, it.id == currentChatId, folders, actions) }
                 }
             }
         }
+        // New chat as Material's extended FAB, the rail's main action, in reach of the thumb.
+        ExtendedFloatingActionButton(
+            onClick = actions::onNewChat,
+            icon = { Icon(painterResource(R.drawable.ic_edit_square), contentDescription = null) },
+            text = { Text(stringResource(R.string.new_chat)) },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
+        )
+        }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(Modifier.padding(horizontal = RowInset + ContentStart))
         ListRow(
             selected = false,
             onClick = actions::onOpenSettings,
             icon = R.drawable.ic_settings,
-            modifier = Modifier.padding(vertical = 8.dp).height(RowHeight),
+            modifier = Modifier.padding(vertical = 8.dp),
         ) {
-            Text(stringResource(R.string.settings), style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.settings))
         }
     }
 }
 
-/** Left edge shared by the title, row icons, section headers and chat titles. */
+/** Space from the rail's edge to a row (12dp), and from a row's edge to its content (16dp). */
 private val RowInset = 12.dp
-private val ContentStart = 12.dp
+private val ContentStart = 16.dp
 
-/** Every row is one touch target tall (Android's 48dp minimum). */
+/** One touch target tall: Android's 48dp minimum. */
 private val RowHeight = 48.dp
-
-@Composable
-private fun Header(onSearch: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(56.dp).padding(start = RowInset + ContentStart, end = RowInset),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            stringResource(R.string.app_name),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
-        )
-        IconButton(onClick = onSearch) {
-            Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_chats))
-        }
-    }
-}
-
-@Composable
-private fun SearchField(query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    TextField(
-        value = query,
-        onValueChange = onQueryChange,
-        placeholder = { Text(stringResource(R.string.search_chats)) },
-        leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
-        trailingIcon = {
-            IconButton(onClick = onClose) {
-                Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search))
-            }
-        },
-        singleLine = true,
-        shape = CircleShape,
-        colors = TextFieldDefaults.colors(
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = RowInset).focusRequester(focus),
-    )
-}
 
 @Composable
 private fun TimeGroup.label(): String = when (this) {
@@ -232,7 +206,7 @@ private fun TimeGroup.label(): String = when (this) {
     TimeGroup.Previous30Days -> stringResource(R.string.previous_30_days)
     is TimeGroup.Month -> {
         val locale = LocalConfiguration.current.locales[0]
-        val pattern = if (month.year == java.time.Year.now().value) "LLLL" else "LLLL yyyy"
+        val pattern = if (month.year == Year.now().value) "LLLL" else "LLLL yyyy"
         month.format(DateTimeFormatter.ofPattern(pattern, locale))
     }
 }
@@ -257,27 +231,15 @@ private fun LazyListScope.searchResults(
         ListRow(
             selected = hit.chatId == currentChatId,
             onClick = { actions.onOpenChat(hit.chatId) },
-            icon = R.drawable.ic_chat_bubble,
+            height = null,
+            supporting = hit.snippet?.let { snippet -> { Text(snippet, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
         ) {
-            Column {
-                Text(hit.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                hit.snippet?.let {
-                    Text(
-                        it,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            Text(hit.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
-/**
- * A section title. Tapping it folds the section away; the chevron shows which way.
- */
+/** A section title. Tapping it folds the section away; the chevron shows which way. */
 private fun LazyListScope.sectionHeader(
     key: String,
     collapsed: Boolean,
@@ -289,25 +251,24 @@ private fun LazyListScope.sectionHeader(
         val rotation by animateFloatAsState(if (collapsed) -90f else 0f, label = "chevron")
         val text = label()
         Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = RowInset, end = RowInset, top = 12.dp)
-                .heightIn(min = 40.dp),
+            Modifier.fillMaxWidth().padding(start = RowInset, end = RowInset, top = 8.dp).height(RowHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 Modifier
                     .clip(CircleShape)
-                    .clickable(onClickLabel = stringResource(if (collapsed) R.string.expand_section else R.string.collapse_section, text)) { onToggle() }
+                    .clickable(
+                        onClickLabel = stringResource(if (collapsed) R.string.expand_section else R.string.collapse_section, text),
+                    ) { onToggle() }
                     .padding(start = ContentStart, end = 8.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Icon(
                     painterResource(R.drawable.ic_keyboard_arrow_down),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 2.dp).size(18.dp).graphicsLayer { rotationZ = rotation },
+                    modifier = Modifier.padding(start = 4.dp).size(18.dp).graphicsLayer { rotationZ = rotation },
                 )
             }
             Spacer(Modifier.weight(1f))
@@ -317,50 +278,100 @@ private fun LazyListScope.sectionHeader(
 }
 
 @Composable
-private fun ChatRow(chat: ChatListItem, selected: Boolean, actions: ChatListActions, indent: Boolean = false) {
-    ListRow(
-        selected = selected,
-        onClick = { actions.onOpenChat(chat.id) },
-        modifier = Modifier.height(RowHeight),
-        onLongClick = { actions.onChatMenu(chat) },
-        indent = indent,
-        // The options button shows on the open chat only, to keep the list calm; long-press works on every row.
-        trailing = if (selected) {
-            {
-                IconButton(onClick = { actions.onChatMenu(chat) }) {
-                    Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.chat_options, chat.title))
+private fun ChatRow(
+    chat: ChatListItem,
+    selected: Boolean,
+    folders: List<FolderEntity>,
+    actions: ChatListActions,
+    indent: Boolean = false,
+) {
+    var menu by rememberSaveable { mutableStateOf(false) }
+    Box {
+        ListRow(
+            selected = selected,
+            onClick = { actions.onOpenChat(chat.id) },
+            onLongClick = { menu = true },
+            indent = indent,
+            // The options button shows on the open chat only; long-press opens the same menu on any row.
+            trailing = if (selected) {
+                {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.chat_options, chat.title))
+                    }
                 }
-            }
-        } else null,
-    ) {
-        Text(chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+            } else null,
+        ) {
+            Text(chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        ActionMenu(
+            expanded = menu,
+            onDismiss = { menu = false },
+            groups = listOf(
+                listOf(
+                    MenuAction(stringResource(if (chat.pinned) R.string.unpin else R.string.pin), R.drawable.ic_push_pin) {
+                        actions.onSetPinned(chat, !chat.pinned)
+                    },
+                    MenuAction(stringResource(R.string.rename), R.drawable.ic_edit) {
+                        actions.onShowDialog(ChatListDialog.RenameChat(chat))
+                    },
+                    MenuAction(stringResource(R.string.move_to_folder), R.drawable.ic_drive_file_move) {
+                        actions.onShowDialog(
+                            if (folders.isEmpty()) ChatListDialog.NewFolder(moveChat = chat) else ChatListDialog.MoveChat(chat),
+                        )
+                    },
+                ),
+                listOf(
+                    MenuAction(stringResource(R.string.delete), R.drawable.ic_delete, destructive = true) {
+                        actions.onShowDialog(ChatListDialog.DeleteChat(chat))
+                    },
+                ),
+            ),
+        )
     }
 }
 
 @Composable
-private fun FolderRow(folder: FolderEntity, expanded: Boolean, onToggle: () -> Unit, onMenu: () -> Unit) {
-    ListRow(
-        selected = false,
-        onClick = onToggle,
-        onLongClick = onMenu,
-        icon = R.drawable.ic_folder,
-        modifier = Modifier.height(RowHeight),
-        trailing = {
-            IconButton(onClick = onToggle) {
+private fun FolderRow(folder: FolderEntity, expanded: Boolean, onToggle: () -> Unit, actions: ChatListActions) {
+    var menu by rememberSaveable { mutableStateOf(false) }
+    Box {
+        ListRow(
+            selected = false,
+            onClick = onToggle,
+            onLongClick = { menu = true },
+            icon = R.drawable.ic_folder,
+            trailing = {
                 Icon(
                     painterResource(if (expanded) R.drawable.ic_keyboard_arrow_down else R.drawable.ic_keyboard_arrow_right),
                     contentDescription = stringResource(if (expanded) R.string.collapse_folder else R.string.expand_folder),
+                    modifier = Modifier.padding(end = 12.dp),
                 )
-            }
-        },
-    ) {
-        Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+            },
+        ) {
+            Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        ActionMenu(
+            expanded = menu,
+            onDismiss = { menu = false },
+            groups = listOf(
+                listOf(
+                    MenuAction(stringResource(R.string.rename), R.drawable.ic_edit) {
+                        actions.onShowDialog(ChatListDialog.RenameFolder(folder))
+                    },
+                ),
+                listOf(
+                    MenuAction(stringResource(R.string.delete_folder), R.drawable.ic_delete, destructive = true) {
+                        actions.onShowDialog(ChatListDialog.DeleteFolder(folder))
+                    },
+                ),
+            ),
+        )
     }
 }
 
 /**
- * A chat-list row: Material 3's selectable [ListItem] with long-press for actions, styled like a
- * navigation drawer item (fully rounded, secondary container when selected).
+ * A chat-list row: Material 3's selectable [ListItem] with its own selection colors, shapes and
+ * 16sp label, plus long-press for the options menu. Rows sit on the rail's container, so only the
+ * resting container is made transparent.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -371,6 +382,8 @@ private fun ListRow(
     onLongClick: (() -> Unit)? = null,
     icon: Int? = null,
     indent: Boolean = false,
+    height: androidx.compose.ui.unit.Dp? = RowHeight,
+    supporting: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
@@ -386,24 +399,20 @@ private fun ListRow(
         },
         onLongClickLabel = onLongClick?.let { stringResource(R.string.more_options) },
         leadingContent = icon?.let { { Icon(painterResource(it), contentDescription = null) } },
-        trailingContent = trailing?.let { { Row(verticalAlignment = Alignment.CenterVertically) { it() } } },
-        shapes = ListItemDefaults.shapes(shape = CircleShape),
-        colors = ListItemDefaults.colors(
-            containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            leadingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            trailingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-            selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            selectedLeadingContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            selectedTrailingContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        ),
+        supportingContent = supporting,
+        trailingContent = trailing,
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         contentPadding = PaddingValues(
-            // Chats inside a folder line up with the folder's name.
-            start = if (indent) ContentStart + 24.dp + 16.dp else ContentStart,
+            // Chats inside a folder line up with the folder's name (24dp icon + 16dp gap).
+            start = if (indent) ContentStart + 40.dp else ContentStart,
             end = if (trailing != null) 0.dp else ContentStart,
+            top = 4.dp,
+            bottom = 4.dp,
         ),
-        modifier = modifier.fillMaxWidth().padding(horizontal = RowInset),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = RowInset)
+            .then(if (height != null) Modifier.height(height) else Modifier),
         content = content,
     )
 }

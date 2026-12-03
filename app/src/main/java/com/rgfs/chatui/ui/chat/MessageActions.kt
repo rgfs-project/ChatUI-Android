@@ -7,7 +7,6 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -28,9 +27,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
+import com.rgfs.chatui.ui.components.ActionMenu
+import com.rgfs.chatui.ui.components.MenuAction
 import com.rgfs.chatui.R
 import kotlinx.coroutines.launch
 
@@ -128,15 +126,14 @@ fun ReplyActions(message: Message, canRegenerate: Boolean, onRegenerate: () -> U
             },
             colors = colors,
         ) {
-            Icon(painterResource(R.drawable.ic_content_copy), stringResource(R.string.copy), Modifier.size(20.dp))
+            Icon(painterResource(R.drawable.ic_content_copy), stringResource(R.string.copy))
         }
         if (speaker != null) {
             val speaking = speaker.speakingId == message.id
             IconButton(onClick = { speaker.toggle(message.id, message.text) }, colors = colors) {
                 Icon(
                     painterResource(if (speaking) R.drawable.ic_stop else R.drawable.ic_volume_up),
-                    stringResource(if (speaking) R.string.stop_reading else R.string.read_aloud),
-                    Modifier.size(20.dp),
+                    stringResource(if (speaking) R.string.stop_reading else R.string.read_aloud)
                 )
             }
         }
@@ -147,24 +144,19 @@ fun ReplyActions(message: Message, canRegenerate: Boolean, onRegenerate: () -> U
             },
             colors = colors,
         ) {
-            Icon(painterResource(R.drawable.ic_share), shareTitle, Modifier.size(20.dp))
+            Icon(painterResource(R.drawable.ic_share), shareTitle)
         }
         if (canRegenerate) {
             Box {
                 var menu by remember { mutableStateOf(false) }
                 IconButton(onClick = { menu = true }, colors = colors) {
-                    Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options), Modifier.size(20.dp))
+                    Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
                 }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.regenerate)) },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_refresh), contentDescription = null) },
-                        onClick = {
-                            menu = false
-                            onRegenerate()
-                        },
-                    )
-                }
+                ActionMenu(
+                    expanded = menu,
+                    onDismiss = { menu = false },
+                    groups = listOf(listOf(MenuAction(stringResource(R.string.regenerate), R.drawable.ic_refresh, onClick = onRegenerate))),
+                )
             }
         }
     }

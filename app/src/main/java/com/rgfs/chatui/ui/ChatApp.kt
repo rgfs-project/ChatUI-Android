@@ -27,7 +27,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.window.core.layout.WindowSizeClass
 import com.rgfs.chatui.ChatApplication
 import com.rgfs.chatui.data.ChatListItem
-import com.rgfs.chatui.data.FolderEntity
 import com.rgfs.chatui.ui.chat.ChatScreen
 import com.rgfs.chatui.ui.chat.ChatViewModel
 import com.rgfs.chatui.ui.chatlist.ChatList
@@ -76,9 +75,9 @@ fun ChatApp() {
 @Composable
 private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val query by viewModel.searchQuery.collectAsStateWithLifecycle()
     val results by viewModel.searchResults.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<ChatListDialog?>(null) }
+    val pendingDialog: (ChatListDialog) -> Unit = { dialog = it }
     val scope = rememberCoroutineScope()
 
     val expanded = currentWindowAdaptiveInfoV2().windowSizeClass
@@ -92,15 +91,13 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit) {
             override fun onNewChat() { viewModel.newChat(); closeRail() }
             override fun onTemporaryChat() { viewModel.newChat(temporary = true); closeRail() }
             override fun onOpenChat(id: Long) { viewModel.openChat(id); closeRail() }
-            override fun onChatMenu(chat: ChatListItem) { dialog = ChatListDialog.ChatMenu(chat) }
-            override fun onFolderMenu(folder: FolderEntity) { dialog = ChatListDialog.FolderMenu(folder) }
-            override fun onNewFolder() { dialog = ChatListDialog.NewFolder() }
+            override fun onSetPinned(chat: ChatListItem, pinned: Boolean) { viewModel.setPinned(chat.id, pinned) }
+            override fun onShowDialog(dialog: ChatListDialog) { pendingDialog(dialog) }
             override fun onOpenSettings() { closeRail(); onOpenSettings() }
         }
     }
     val dialogActions = remember(viewModel) {
         object : ChatListDialogActions {
-            override fun setPinned(chatId: Long, pinned: Boolean) { viewModel.setPinned(chatId, pinned) }
             override fun renameChat(chatId: Long, title: String) { viewModel.renameChat(chatId, title) }
             override fun moveToFolder(chatId: Long, folderId: Long?) { viewModel.moveToFolder(chatId, folderId) }
             override fun deleteChat(chatId: Long) { viewModel.deleteChat(chatId) }
@@ -116,7 +113,6 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit) {
             folders = state.folders,
             currentChatId = state.currentChatId,
             temporary = state.temporary,
-            query = query,
             searchResults = results,
             actions = listActions,
         )

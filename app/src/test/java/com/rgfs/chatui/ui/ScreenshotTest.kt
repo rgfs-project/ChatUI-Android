@@ -6,8 +6,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
@@ -24,6 +28,7 @@ import com.rgfs.chatui.ui.chat.Message
 import com.rgfs.chatui.ui.chat.Role
 import com.rgfs.chatui.ui.chatlist.ChatList
 import com.rgfs.chatui.ui.chatlist.ChatListActions
+import com.rgfs.chatui.ui.chatlist.ChatListDialog
 import com.rgfs.chatui.ui.theme.ChatUITheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -80,19 +85,20 @@ class ScreenshotTest {
     @Test fun empty_light() { chat(false, ChatUiState()); compose.onRoot().captureRoboImage("build/outputs/roborazzi/empty_light.png") }
     @Test fun temporary_dark() { chat(true, ChatUiState(temporary = true)); compose.onRoot().captureRoboImage("build/outputs/roborazzi/temporary_dark.png") }
 
-    private fun list(query: String = "", hits: List<SearchHit> = emptyList()) = compose.setContent {
+    private fun list(hits: List<SearchHit> = emptyList()) = compose.setContent {
         ChatUITheme(themeMode = ThemeMode.Light, dynamicColor = false) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                Column {
                 ChatList(
                     chats = chats,
                     folders = listOf(FolderEntity(1, "Cooking", 0)),
                     currentChatId = 3,
                     temporary = false,
-                    query = query,
                     searchResults = hits,
                     actions = NoActions,
                     modifier = Modifier.fillMaxHeight(),
                 )
+                }
             }
         }
     }
@@ -103,7 +109,7 @@ class ScreenshotTest {
         compose.setContent {
             ChatUITheme(themeMode = ThemeMode.Dark, dynamicColor = false) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                    ChatList(chats.map { it.copy(folderId = null) }, emptyList(), 3, false, "", emptyList(), NoActions, Modifier.fillMaxHeight())
+                    Column { ChatList(chats.map { it.copy(folderId = null) }, emptyList(), 3, false, emptyList(), NoActions, Modifier.fillMaxHeight()) }
                 }
             }
         }
@@ -111,7 +117,9 @@ class ScreenshotTest {
     }
 
     @Test fun chatList_search() {
-        list("aceton", listOf(SearchHit(2, "Sourdough starter smells like acetone", "…My starter smells like acetone, is that normal?")))
+        list(listOf(SearchHit(2, "Sourdough starter smells like acetone", "…My starter smells like acetone, is that normal?")))
+        compose.onNode(hasSetTextAction()).performTextInput("aceton")
+        compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_list_search.png")
     }
 
@@ -120,9 +128,8 @@ class ScreenshotTest {
         override fun onNewChat() {}
         override fun onTemporaryChat() {}
         override fun onOpenChat(id: Long) {}
-        override fun onChatMenu(chat: ChatListItem) {}
-        override fun onFolderMenu(folder: FolderEntity) {}
-        override fun onNewFolder() {}
+        override fun onSetPinned(chat: ChatListItem, pinned: Boolean) {}
+        override fun onShowDialog(dialog: ChatListDialog) {}
         override fun onOpenSettings() {}
     }
 }
@@ -142,7 +149,8 @@ class TabletScreenshotTest {
             repo.addMessage(id, "user", "Who built the first Roman aqueduct?")
             repo.addMessage(id, "assistant", "The Aqua Appia, built in 312 BC under Appius Claudius Caecus.", model = "Gemma 4 E2B")
         }
-        compose.waitForIdle()
+        // Room delivers the new chat on its own thread; wait for it to reach the list.
+        compose.waitUntilAtLeastOneExists(hasText("Roman aqueducts"), timeoutMillis = 10_000)
         compose.onNodeWithText("Roman aqueducts").performClick()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/tablet.png")
