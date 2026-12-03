@@ -2,7 +2,7 @@
 
 A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a commit that compiles. Items are ticked only once they are built and the app compiles. Items that also need testing on a real phone are marked 📱.
 
-**Status:** Steps 4 to 10 done: version 1.0.0 builds. The on-phone checks remain.
+**Status:** Steps 4 to 10 done: version 1.0.0 builds and passes its tests in GitHub Actions. The on-phone checks remain.
 
 ## Planning
 - [x] Plan written ([PLAN.md](PLAN.md))
