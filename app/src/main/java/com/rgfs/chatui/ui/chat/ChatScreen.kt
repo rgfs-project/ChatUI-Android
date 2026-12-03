@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
@@ -67,6 +68,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -164,13 +166,32 @@ fun ChatScreen(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val scope = rememberCoroutineScope()
 
-    // Follow new text while the user is at the bottom.
+    // Follow a reply as it streams. Each new piece makes the list taller before it can scroll, so
+    // "is the list at the bottom" turns false mid-reply; following stops only when the user drags
+    // away, and starts again when they come back to the bottom or send a message.
     val atBottom by remember { derivedStateOf { !listState.canScrollForward } }
-    val lastText = state.messages.lastOrNull()?.text
-    LaunchedEffect(state.messages.size, lastText) {
-        if (state.messages.isNotEmpty() && (atBottom || state.messages.last().text.isEmpty())) {
-            listState.scrollToEnd(animate = true)
+    var follow by remember { mutableStateOf(true) }
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect {
+            when (it) {
+                is DragInteraction.Start -> follow = false
+                is DragInteraction.Stop, is DragInteraction.Cancel -> if (!listState.canScrollForward) follow = true
+            }
         }
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.canScrollForward }.collect { if (!it && !listState.isScrollInProgress) follow = true }
+    }
+    // Text, thinking, sources and tool activity all make the last reply taller.
+    val lastMessage = state.messages.lastOrNull()
+    val lastFromUser = state.messages.lastOrNull()?.role == Role.User
+    LaunchedEffect(state.messages.size) {
+        if (lastFromUser) follow = true
+        if (state.messages.isNotEmpty() && follow) listState.scrollToEnd(animate = true)
+    }
+    LaunchedEffect(lastMessage) {
+        // Pinned without animation: a new animation per piece would cancel the last and stutter.
+        if (state.messages.isNotEmpty() && follow && !listState.isScrollInProgress) listState.scrollToEnd(animate = false)
     }
 
     // The composer floats over the list. Its height (keyboard, navigation bar and up to six lines of
@@ -297,7 +318,10 @@ fun ChatScreen(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = with(density) { composerHeight.toDp() } + 8.dp),
             ) {
                 SmallFloatingActionButton(
-                    onClick = { scope.launch { listState.scrollToEnd(animate = true) } },
+                    onClick = {
+                        follow = true
+                        scope.launch { listState.scrollToEnd(animate = true) }
+                    },
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     Icon(painterResource(R.drawable.ic_arrow_downward), stringResource(R.string.scroll_to_bottom))

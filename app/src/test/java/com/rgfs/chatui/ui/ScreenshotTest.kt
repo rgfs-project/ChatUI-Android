@@ -58,6 +58,10 @@ import com.rgfs.chatui.ui.chatlist.ChatListActions
 import com.rgfs.chatui.ui.chatlist.ChatListDialog
 import com.rgfs.chatui.ui.theme.ChatUITheme
 import kotlinx.coroutines.runBlocking
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -110,6 +114,24 @@ class ScreenshotTest {
         ChatUITheme(themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false) {
             ChatScreen(state, showMenuButton = true, onMenu = {}, onNewChat = {}, onSetTemporary = {}, onSelectModel = {}, onSend = {}, onStop = {})
         }
+    }
+
+    // A streaming reply that grows past the screen stays in view, piece by piece.
+    @Test fun streamingReplyIsFollowed() {
+        val question = Message(1, Role.User, "Tell me about Roman roads.")
+        var state by mutableStateOf(ChatUiState(engine = ready, currentChatId = 1, messages = listOf(question)))
+        compose.setContent {
+            ChatUITheme(themeMode = ThemeMode.Light, dynamicColor = false) {
+                ChatScreen(state, showMenuButton = true, onMenu = {}, onNewChat = {}, onSetTemporary = {}, onSelectModel = {}, onSend = {}, onStop = {})
+            }
+        }
+        var text = ""
+        for (i in 1..60) {
+            text += "Paragraph $i about Roman roads, their layers of gravel and stone, and the milestones along them.\n\n"
+            state = state.copy(messages = listOf(question, Message(2, Role.Assistant, text, streaming = true)))
+            compose.waitForIdle()
+        }
+        compose.onNodeWithText("Paragraph 60", substring = true).assertIsDisplayed()
     }
 
     @Test fun chat_light() { chat(false, conversation); compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_light.png") }
