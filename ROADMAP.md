@@ -2,7 +2,7 @@
 
 A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a commit that compiles. Items are ticked only once they are built and the app compiles. Items that also need testing on a real phone are marked 📱.
 
-**Status:** Steps 4 to 9 done; release (step 10) next. Step 3's in-place edit and the on-phone checks remain.
+**Status:** Steps 4 to 10 done: version 1.0.0 builds. Step 3's in-place edit and the on-phone checks remain.
 
 ## Planning
 - [x] Plan written ([PLAN.md](PLAN.md))
@@ -141,9 +141,11 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [ ] 📱 Check on the phone: a real download, a web search (DuckDuckGo shows a bot check to cloud machines, so only the parser is tested), and Claude with a real key (tested against a stand-in API)
 
 ## Step 10: Release
-- [ ] GitHub Actions workflow that builds the APK
-- [ ] README: install, getting models and ZIM files, licences (fonts OFL, icons Apache-2.0)
-- [ ] Accessibility pass: TalkBack labels, 48 dp touch targets, font scaling
+- [x] GitHub Actions workflow: unit tests, release APKs per processor (arm64, x86_64), optional signing from secrets
+- [x] README: install, getting models and ZIM files, online features, building, licences
+- [x] Accessibility pass: TalkBack labels on every icon button, 48 dp touch targets, switch rows announce on/off, layouts checked at 200% font size
+- [x] Release build: R8 with rules for llama.cpp JNI and the Anthropic SDK, resource shrinking, version 1.0.0
+- [ ] 📱 Install the release APK on the phone and check: Claude with a real key, a model download, web search, llama.cpp speed
 
 ## Later
 - [ ] Pin messages so they always stay in the model's context (Ledger layer L0, moved from step 4)

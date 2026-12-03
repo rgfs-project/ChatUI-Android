@@ -22,9 +22,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1.0"
-        // LiteRT-LM ships only these two; libkiwix's 32-bit builds would only add size.
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        versionName = "1.0.0"
         externalNativeBuild {
             cmake {
                 // llama.cpp is for phones; emulators (x86_64) run LiteRT-LM only.
@@ -44,10 +42,37 @@ android {
         }
     }
 
+    signingConfigs {
+        // A release key from the environment (CI secrets) or local.properties; see README.
+        val store = System.getenv("RELEASE_STORE_FILE") ?: localProperty("release.storeFile")
+        if (store != null) {
+            create("release") {
+                storeFile = file(store)
+                storePassword = System.getenv("RELEASE_STORE_PASSWORD") ?: localProperty("release.storePassword")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: localProperty("release.keyAlias")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: localProperty("release.keyPassword")
+            }
+        }
+    }
+
+    // One APK per processor: phones get arm64 only, which halves the download. LiteRT-LM ships
+    // only these two; libkiwix's 32-bit builds would only add size.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = false
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Without a release key the APK is signed with the debug key, so it still installs.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
