@@ -102,6 +102,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
@@ -747,157 +749,126 @@ private fun InputBar(
     )
     val attachLabel = stringResource(R.string.attach)
 
-    // Attach sits in its own circle beside the pill, so the pill holds only what you type and the send button.
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-        // A medium (56dp) tonal icon button, as tall as the empty input pill.
-        Box {
-        FilledTonalIconButton(
-            onClick = { menuOpen = true },
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ),
-            modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
-        ) {
-            Icon(painterResource(R.drawable.ic_add), attachLabel)
-        }
-        if (menuOpen) {
-            AttachSheet(
-                supportsImages = supportsImages,
-                library = library,
-                thinking = thinking,
-                onCamera = onCamera,
-                onPhotos = onPhotos,
-                onFiles = onFiles,
-                onSetLibrary = onSetLibrary,
-                onAddLibrary = onAddLibrary,
-                onSetThinking = onSetThinking,
-                onDismiss = { menuOpen = false },
-                web = web,
-                onSetWeb = onSetWeb,
-            )
-        }
-        }
-        Spacer(Modifier.size(8.dp))
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = MaterialTheme.shapes.extraLarge,
-            modifier = Modifier.weight(1f),
-        ) {
-        // Two tool chips don't fit beside the text on a phone: they move to a row under it.
-        val stacked = (if (library == true) 1 else 0) + (if (web == true) 1 else 0) + (if (thinking != null) 1 else 0) >= 2
-        val chips: @Composable () -> Unit = {
-            if (web == true) {
-                FilterChip(
-                    selected = true,
-                    onClick = { onSetWeb(false) },
-                    label = { Text(stringResource(R.string.web)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_travel_explore), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
-                    border = null,
-                    modifier = Modifier.padding(end = 4.dp),
+    // One card: what you type across the top, and a row of tools under it: + on the left, the
+    // tools that are on, then the mic and a filled Send (Stop while a reply is written).
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.extraLarge,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column {
+            if (pending.isNotEmpty() || attaching) PendingAttachments(pending, attaching, onRemovePending)
+            if (voice.listening) {
+                ListeningPanel(voice.level, voice.partial, onCancel = { voice.cancel() }, onDone = { voice.stop() })
+            } else {
+                TextField(
+                    state = text,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    placeholder = { Text(stringResource(R.string.input_hint)) },
+                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+                    textStyle = MaterialTheme.typography.bodyLarge,
+                    // The tool row sits close under the text, as one card.
+                    contentPadding = TextFieldDefaults.contentPaddingWithoutLabel(top = 16.dp, bottom = 4.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
                 )
-            }
-            if (library == true) {
-                // A tool picked from the + menu shows here while it's on; tap to turn it off.
-                FilterChip(
-                    selected = true,
-                    onClick = { onSetLibrary(false) },
-                    label = { Text(stringResource(R.string.library)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_menu_book), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
-                    border = null,
-                    modifier = Modifier.padding(end = 4.dp),
-                )
-            }
-            if (thinking != null) {
-                // Think: a filter chip, the M3 toggle with a label, so its state reads without color.
-                FilterChip(
-                    selected = thinking,
-                    onClick = { onSetThinking(!thinking) },
-                    label = { Text(stringResource(R.string.think)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_psychology), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
-                    border = null,
-                    colors = FilterChipDefaults.filterChipColors(containerColor = Color.Transparent),
-                    modifier = Modifier.padding(end = 4.dp),
-                )
-            }
-        }
-        val trailing: @Composable () -> Unit = {
-            Box(Modifier.padding(end = 4.dp)) {
-                AnimatedContent(
-                    targetState = when {
-                        isGenerating -> TrailingAction.Stop
-                        hasText -> TrailingAction.Send
-                        else -> TrailingAction.Mic
-                    },
-                    label = "trailing",
-                ) { action ->
-                    when (action) {
-                        TrailingAction.Mic -> FilledTonalIconButton(onClick = startVoice) {
+                // + lines up with the text above it.
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(painterResource(R.drawable.ic_add), attachLabel)
+                        }
+                        if (menuOpen) {
+                            AttachSheet(
+                                supportsImages = supportsImages,
+                                library = library,
+                                thinking = thinking,
+                                onCamera = onCamera,
+                                onPhotos = onPhotos,
+                                onFiles = onFiles,
+                                onSetLibrary = onSetLibrary,
+                                onAddLibrary = onAddLibrary,
+                                onSetThinking = onSetThinking,
+                                onDismiss = { menuOpen = false },
+                                web = web,
+                                onSetWeb = onSetWeb,
+                            )
+                        }
+                    }
+                    // Tools picked from the + menu show here while they're on; tap one to turn it off.
+                    Row(
+                        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (web == true) {
+                            FilterChip(
+                                selected = true,
+                                onClick = { onSetWeb(false) },
+                                label = { Text(stringResource(R.string.web)) },
+                                leadingIcon = { Icon(painterResource(R.drawable.ic_travel_explore), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+                                border = null,
+                            )
+                        }
+                        if (library == true) {
+                            FilterChip(
+                                selected = true,
+                                onClick = { onSetLibrary(false) },
+                                label = { Text(stringResource(R.string.library)) },
+                                leadingIcon = { Icon(painterResource(R.drawable.ic_menu_book), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+                                border = null,
+                            )
+                        }
+                        if (thinking != null) {
+                            // Think: a filter chip, the M3 toggle with a label, so its state reads without color.
+                            FilterChip(
+                                selected = thinking,
+                                onClick = { onSetThinking(!thinking) },
+                                label = { Text(stringResource(R.string.think)) },
+                                leadingIcon = { Icon(painterResource(R.drawable.ic_psychology), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+                                border = null,
+                                colors = FilterChipDefaults.filterChipColors(containerColor = Color.Transparent),
+                            )
+                        }
+                    }
+                    if (!isGenerating) {
+                        IconButton(onClick = startVoice) {
                             Icon(painterResource(R.drawable.ic_mic), stringResource(R.string.voice_input))
                         }
-                        TrailingAction.Send -> FilledIconButton(
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                onSend(text.text.toString())
-                                text.clearText()
-                            },
-                            // Off without a model, while another chat's reply is being written, or while a file is copied in.
-                            enabled = canSend && !attaching,
-                        ) {
-                            Icon(painterResource(R.drawable.ic_send), stringResource(R.string.send))
-                        }
-                        TrailingAction.Stop -> FilledIconButton(onClick = onStop) {
-                            Icon(painterResource(R.drawable.ic_stop), stringResource(R.string.stop))
+                    }
+                    AnimatedContent(targetState = isGenerating, label = "send") { generating ->
+                        if (generating) {
+                            FilledIconButton(onClick = onStop, modifier = Modifier.size(SendSize)) {
+                                Icon(painterResource(R.drawable.ic_stop), stringResource(R.string.stop))
+                            }
+                        } else {
+                            FilledIconButton(
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    onSend(text.text.toString())
+                                    text.clearText()
+                                },
+                                // Off with nothing to send, without a model, while another chat's reply
+                                // is being written, or while a file is copied in.
+                                enabled = hasText && canSend && !attaching,
+                                modifier = Modifier.size(SendSize),
+                            ) {
+                                Icon(painterResource(R.drawable.ic_send), stringResource(R.string.send))
+                            }
                         }
                     }
                 }
             }
         }
-        Column {
-        if (pending.isNotEmpty() || attaching) PendingAttachments(pending, attaching, onRemovePending)
-        if (voice.listening) {
-            ListeningPanel(voice.level, voice.partial, onCancel = { voice.cancel() }, onDone = { voice.stop() })
-        } else {
-        // The text field's last line, the chips and the button share one centre line, 28dp above
-        // the bottom: the pill is as tall as the attach button (56dp) while it holds one line.
-        Row(
-            Modifier.padding(horizontal = 4.dp).heightIn(min = InputLine),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            TextField(
-                state = text,
-                modifier = Modifier.weight(1f),
-                placeholder = { Text(stringResource(R.string.input_hint)) },
-                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-                textStyle = MaterialTheme.typography.bodyLarge,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-            )
-            if (!stacked) {
-                Row(Modifier.height(InputLine), verticalAlignment = Alignment.CenterVertically) {
-                    chips()
-                    trailing()
-                }
-            }
-        }
-        if (stacked) {
-            // A chip's icon lines up with the text above it (the field's 16dp inset, less the chip's own 8dp).
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) { chips() }
-                trailing()
-            }
-        }
-        }
-        }
     }
 }
-}
 
-private enum class TrailingAction { Mic, Send, Stop }
-
-/** The height of one line of the composer: a text field line, and the medium attach button. */
-private val InputLine = 56.dp
+/** The filled Send and Stop button: a large circle, the composer's main action. */
+private val SendSize = 48.dp
