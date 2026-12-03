@@ -43,8 +43,11 @@ The screenshots are drawn by the app's own test suite (`ScreenshotTest`), with t
 
 You need Android 8.0 or newer. A phone with 8 GB of RAM or more is best for 4B models; 6 GB is enough for smaller ones.
 
-1. Download `app-arm64-v8a-release.apk` from the latest [build](../../actions/workflows/build.yml) (under **Artifacts**) or from a release. Use the `x86_64` APK only on an emulator.
-2. Open it on the phone and allow installs from that source when Android asks.
+1. Get the APK, from a [release](https://github.com/rgfs-project/ChatUI-Android/releases) when there is one, or from a build:
+   1. Open the [list of builds](https://github.com/rgfs-project/ChatUI-Android/actions/workflows/build.yml) and tap the newest one with a green tick.
+   2. Scroll to the bottom of that page, to **Artifacts**, and download **apks** (you need to be signed in to GitHub).
+   3. Unzip it. Use `app-arm64-v8a-release.apk`; the `x86_64` APK is only for emulators.
+2. Open the APK on the phone and allow installs from that source when Android asks.
 
 ## Getting a model
 
