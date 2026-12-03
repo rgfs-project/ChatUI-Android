@@ -794,7 +794,7 @@ private fun InputBar(
                     label = { Text(stringResource(R.string.web)) },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_travel_explore), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
                     border = null,
-                    modifier = Modifier.padding(bottom = 8.dp, end = 4.dp),
+                    modifier = Modifier.padding(end = 4.dp),
                 )
             }
             if (library == true) {
@@ -805,7 +805,7 @@ private fun InputBar(
                     label = { Text(stringResource(R.string.library)) },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_menu_book), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
                     border = null,
-                    modifier = Modifier.padding(bottom = 8.dp, end = 4.dp),
+                    modifier = Modifier.padding(end = 4.dp),
                 )
             }
             if (thinking != null) {
@@ -817,12 +817,12 @@ private fun InputBar(
                     leadingIcon = { Icon(painterResource(R.drawable.ic_psychology), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
                     border = null,
                     colors = FilterChipDefaults.filterChipColors(containerColor = Color.Transparent),
-                    modifier = Modifier.padding(bottom = 8.dp, end = 4.dp),
+                    modifier = Modifier.padding(end = 4.dp),
                 )
             }
         }
         val trailing: @Composable () -> Unit = {
-            Box(Modifier.padding(bottom = 4.dp, end = 4.dp)) {
+            Box(Modifier.padding(end = 4.dp)) {
                 AnimatedContent(
                     targetState = when {
                         isGenerating -> TrailingAction.Stop
@@ -858,8 +858,10 @@ private fun InputBar(
         if (voice.listening) {
             ListeningPanel(voice.level, voice.partial, onCancel = { voice.cancel() }, onDone = { voice.stop() })
         } else {
+        // The text field's last line, the chips and the button share one centre line, 28dp above
+        // the bottom: the pill is as tall as the attach button (56dp) while it holds one line.
         Row(
-            Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp),
+            Modifier.padding(horizontal = 4.dp).heightIn(min = InputLine),
             verticalAlignment = Alignment.Bottom,
         ) {
             TextField(
@@ -876,12 +878,15 @@ private fun InputBar(
                 ),
             )
             if (!stacked) {
-                chips()
-                trailing()
+                Row(Modifier.height(InputLine), verticalAlignment = Alignment.CenterVertically) {
+                    chips()
+                    trailing()
+                }
             }
         }
         if (stacked) {
-            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // A chip's icon lines up with the text above it (the field's 16dp inset, less the chip's own 8dp).
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) { chips() }
                 trailing()
             }
@@ -893,3 +898,6 @@ private fun InputBar(
 }
 
 private enum class TrailingAction { Mic, Send, Stop }
+
+/** The height of one line of the composer: a text field line, and the medium attach button. */
+private val InputLine = 56.dp

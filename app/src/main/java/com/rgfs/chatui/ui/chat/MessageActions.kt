@@ -163,15 +163,5 @@ fun ReplyActions(message: Message, canRegenerate: Boolean, onRegenerate: () -> U
                 )
             }
         }
-        // Which model wrote this reply.
-        message.model?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
     }
 }
