@@ -1,0 +1,136 @@
+package com.rgfs.chatui.ui
+
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.rgfs.chatui.ChatApplication
+import com.rgfs.chatui.MainActivity
+import com.rgfs.chatui.data.ChatListItem
+import com.rgfs.chatui.data.FolderEntity
+import com.rgfs.chatui.data.SearchHit
+import com.rgfs.chatui.data.ThemeMode
+import com.rgfs.chatui.ui.chat.ChatScreen
+import com.rgfs.chatui.ui.chat.ChatUiState
+import com.rgfs.chatui.ui.chat.Message
+import com.rgfs.chatui.ui.chat.Role
+import com.rgfs.chatui.ui.chatlist.ChatList
+import com.rgfs.chatui.ui.chatlist.ChatListActions
+import com.rgfs.chatui.ui.theme.ChatUITheme
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Renders screens to app/build/outputs/roborazzi so they can be looked at without a phone. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = RobolectricDeviceQualifiers.Pixel7)
+class ScreenshotTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val conversation = ChatUiState(
+        title = "Canon ED lenses",
+        currentChatId = 1,
+        messages = listOf(
+            Message(1, Role.User, "How much does a Canon ED lens cost?"),
+            Message(
+                2, Role.Assistant,
+                "It depends on the lens. Canon used the ED (extra-low dispersion) label on older FD lenses; " +
+                    "today they say UD. Used FD lenses with ED glass usually sell for a few hundred dollars, " +
+                    "while long telephotos cost much more.",
+                model = "Gemma 4 E2B",
+            ),
+            Message(3, Role.User, "Which one would you get for portraits?"),
+        ),
+    )
+
+    private val chats = listOf(
+        ChatListItem(1, "Canon ED lenses", null, pinned = true, updatedAt = 3),
+        ChatListItem(2, "Sourdough starter smells like acetone", 1, pinned = false, updatedAt = 2),
+        ChatListItem(3, "Roman aqueducts", null, pinned = false, updatedAt = 1),
+        ChatListItem(4, "Packing list for a weekend hike", null, pinned = false, updatedAt = 0),
+    )
+
+    private fun chat(dark: Boolean, state: ChatUiState) = compose.setContent {
+        ChatUITheme(themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false) {
+            ChatScreen(state, showMenuButton = true, onMenu = {}, onNewChat = {}, onSetTemporary = {}, onSelectModel = {}, onSend = {}, onStop = {})
+        }
+    }
+
+    @Test fun chat_light() { chat(false, conversation); compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_light.png") }
+    @Test fun chat_dark() { chat(true, conversation); compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_dark.png") }
+    @Test fun empty_light() { chat(false, ChatUiState()); compose.onRoot().captureRoboImage("build/outputs/roborazzi/empty_light.png") }
+    @Test fun temporary_dark() { chat(true, ChatUiState(temporary = true)); compose.onRoot().captureRoboImage("build/outputs/roborazzi/temporary_dark.png") }
+
+    private fun list(query: String = "", hits: List<SearchHit> = emptyList()) = compose.setContent {
+        ChatUITheme(themeMode = ThemeMode.Light, dynamicColor = false) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                ChatList(
+                    chats = chats,
+                    folders = listOf(FolderEntity(1, "Cooking", 0)),
+                    currentChatId = 1,
+                    temporary = false,
+                    query = query,
+                    searchResults = hits,
+                    actions = NoActions,
+                    modifier = Modifier.fillMaxHeight(),
+                )
+            }
+        }
+    }
+
+    @Test fun chatList() { list(); compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_list.png") }
+
+    @Test fun chatList_search() {
+        list("aceton", listOf(SearchHit(2, "Sourdough starter smells like acetone", "…My starter smells like acetone, is that normal?")))
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_list_search.png")
+    }
+
+    private object NoActions : ChatListActions {
+        override fun onQueryChange(query: String) {}
+        override fun onNewChat() {}
+        override fun onTemporaryChat() {}
+        override fun onOpenChat(id: Long) {}
+        override fun onChatMenu(chat: ChatListItem) {}
+        override fun onFolderMenu(folder: FolderEntity) {}
+        override fun onNewFolder() {}
+        override fun onOpenSettings() {}
+    }
+}
+
+/** The whole app on a tablet: permanent rail, then the settings screen. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = RobolectricDeviceQualifiers.MediumTablet)
+class TabletScreenshotTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun tablet_and_settings() {
+        val repo = (RuntimeEnvironment.getApplication() as ChatApplication).chatRepository
+        runBlocking {
+            val id = repo.createChat("Roman aqueducts")
+            repo.addMessage(id, "user", "Who built the first Roman aqueduct?")
+            repo.addMessage(id, "assistant", "The Aqua Appia, built in 312 BC under Appius Claudius Caecus.", model = "Gemma 4 E2B")
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Roman aqueducts").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/tablet.png")
+        compose.onNodeWithText("Settings").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/settings.png")
+    }
+}

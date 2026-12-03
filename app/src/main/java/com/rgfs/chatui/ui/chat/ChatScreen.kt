@@ -32,11 +32,11 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalWideNavigationRail
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,8 +45,6 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.WideNavigationRailItem
-import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -64,71 +62,18 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rgfs.chatui.R
 import kotlinx.coroutines.launch
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun ChatApp(viewModel: ChatViewModel = viewModel()) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val railState = rememberWideNavigationRailState()
-    val scope = rememberCoroutineScope()
-
-    Box(Modifier.fillMaxSize()) {
-        ChatScreen(
-            state = state,
-            onMenu = { scope.launch { railState.expand() } },
-            onNewChat = viewModel::newChat,
-            onSelectModel = viewModel::selectModel,
-            onSend = viewModel::send,
-            onStop = viewModel::stop,
-        )
-        ModalWideNavigationRail(
-            state = railState,
-            hideOnCollapse = true,
-        ) {
-            Text(
-                stringResource(R.string.chats),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp),
-            )
-            WideNavigationRailItem(
-                railExpanded = true,
-                selected = state.currentChatId == null,
-                onClick = {
-                    viewModel.newChat()
-                    scope.launch { railState.collapse() }
-                },
-                icon = { Icon(painterResource(R.drawable.ic_edit_square), contentDescription = null) },
-                label = { Text(stringResource(R.string.new_chat)) },
-            )
-            state.chats.forEach { chat ->
-                WideNavigationRailItem(
-                    railExpanded = true,
-                    selected = state.currentChatId == chat.id,
-                    onClick = {
-                        viewModel.openChat(chat.id)
-                        scope.launch { railState.collapse() }
-                    },
-                    icon = { Icon(painterResource(R.drawable.ic_chat_bubble), contentDescription = null) },
-                    label = { Text(chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ChatScreen(
     state: ChatUiState,
+    showMenuButton: Boolean,
     onMenu: () -> Unit,
     onNewChat: () -> Unit,
+    onSetTemporary: (Boolean) -> Unit,
     onSelectModel: (String) -> Unit,
     onSend: (String) -> Unit,
     onStop: () -> Unit,
@@ -152,8 +97,10 @@ fun ChatScreen(
                 TopAppBar(
                     title = { ModelPicker(state, onSelectModel) },
                     navigationIcon = {
-                        IconButton(onClick = onMenu) {
-                            Icon(painterResource(R.drawable.ic_menu), stringResource(R.string.menu))
+                        if (showMenuButton) {
+                            IconButton(onClick = onMenu) {
+                                Icon(painterResource(R.drawable.ic_menu), stringResource(R.string.menu))
+                            }
                         }
                     },
                     actions = {
@@ -164,7 +111,7 @@ fun ChatScreen(
                     scrollBehavior = scrollBehavior,
                 )
                 if (state.messages.isEmpty()) {
-                    EmptyState(Modifier.weight(1f))
+                    EmptyState(state.temporary, onSetTemporary, Modifier.weight(1f))
                 } else {
                     LazyColumn(
                         state = listState,
@@ -172,11 +119,17 @@ fun ChatScreen(
                         // Room at the bottom so the last message can scroll above the floating input bar.
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
+                        if (state.temporary) {
+                            item(key = "temporary") { Box(ReadingWidth) { TemporaryNotice() } }
+                        }
                         items(state.messages, key = { it.id }) { message ->
-                            when (message.role) {
-                                Role.User -> UserMessage(message)
-                                Role.Assistant -> AssistantMessage(message)
+                            Box(ReadingWidth) {
+                                when (message.role) {
+                                    Role.User -> UserMessage(message)
+                                    Role.Assistant -> AssistantMessage(message)
+                                }
                             }
                         }
                     }
@@ -208,12 +161,16 @@ fun ChatScreen(
                     isGenerating = state.isGenerating,
                     onSend = onSend,
                     onStop = onStop,
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).widthIn(max = MaxContentWidth),
                 )
             }
         }
     }
 }
+
+/** Keeps lines readable on tablets and foldables; phones use the full width. */
+internal val MaxContentWidth = 768.dp
+private val ReadingWidth = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth()
 
 @Composable
 private fun ModelPicker(state: ChatUiState, onSelectModel: (String) -> Unit) {
@@ -245,25 +202,54 @@ private fun ModelPicker(state: ChatUiState, onSelectModel: (String) -> Unit) {
 }
 
 @Composable
-private fun EmptyState(modifier: Modifier = Modifier) {
+private fun EmptyState(temporary: Boolean, onSetTemporary: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier.fillMaxWidth().padding(horizontal = 32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            stringResource(R.string.empty_title),
+            stringResource(if (temporary) R.string.temporary_title else R.string.empty_title),
             style = MaterialTheme.typography.headlineSmall,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.size(8.dp))
         Text(
-            stringResource(R.string.empty_subtitle),
+            stringResource(if (temporary) R.string.temporary_subtitle else R.string.empty_subtitle),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        Spacer(Modifier.size(16.dp))
+        FilterChip(
+            selected = temporary,
+            onClick = { onSetTemporary(!temporary) },
+            label = { Text(stringResource(R.string.temporary_chat)) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_history_toggle_off), contentDescription = null, modifier = Modifier.size(18.dp)) },
+        )
         Spacer(Modifier.size(96.dp))
+    }
+}
+
+@Composable
+private fun TemporaryNotice() {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_history_toggle_off),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.size(6.dp))
+        Text(
+            stringResource(R.string.temporary_notice),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

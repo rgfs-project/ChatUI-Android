@@ -1,0 +1,210 @@
+package com.rgfs.chatui.ui.settings
+
+import android.os.Build
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.rgfs.chatui.R
+import com.rgfs.chatui.data.ChatRepository
+import com.rgfs.chatui.data.Settings
+import com.rgfs.chatui.data.SettingsRepository
+import com.rgfs.chatui.data.ThemeMode
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class SettingsViewModel(
+    private val settingsRepository: SettingsRepository,
+    private val chatRepository: ChatRepository,
+) : ViewModel() {
+    val settings: StateFlow<Settings> =
+        settingsRepository.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Settings())
+
+    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settingsRepository.setThemeMode(mode) }
+    fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { settingsRepository.setDynamicColor(enabled) }
+    fun deleteAllChats() = viewModelScope.launch { chatRepository.deleteAllChats() }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    onBack: () -> Unit,
+    onAllChatsDeleted: () -> Unit,
+) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    var confirmDeleteAll by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val version = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            MediumFlexibleTopAppBar(
+                title = { Text(stringResource(R.string.settings)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
+                    }
+                },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 720.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = padding.calculateTopPadding(),
+                bottom = padding.calculateBottomPadding() + 24.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        ) {
+            section(R.string.settings_appearance)
+            val modes = ThemeMode.entries
+            modes.forEachIndexed { i, mode ->
+                item(key = "theme$mode") {
+                    SegmentedListItem(
+                        selected = settings.themeMode == mode,
+                        onClick = { viewModel.setThemeMode(mode) },
+                        shapes = ListItemDefaults.segmentedShapes(index = i, count = modes.size + 1),
+                        colors = segmentColors(),
+                        leadingContent = { RadioButton(selected = settings.themeMode == mode, onClick = null) },
+                    ) {
+                        Text(
+                            stringResource(
+                                when (mode) {
+                                    ThemeMode.System -> R.string.theme_system
+                                    ThemeMode.Light -> R.string.theme_light
+                                    ThemeMode.Dark -> R.string.theme_dark
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
+            item(key = "dynamic") {
+                val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                SegmentedListItem(
+                    checked = settings.dynamicColor && supported,
+                    onCheckedChange = { viewModel.setDynamicColor(it) },
+                    enabled = supported,
+                    shapes = ListItemDefaults.segmentedShapes(index = modes.size, count = modes.size + 1),
+                    colors = segmentColors(),
+                    leadingContent = { Icon(painterResource(R.drawable.ic_palette), contentDescription = null) },
+                    supportingContent = {
+                        Text(stringResource(if (supported) R.string.dynamic_color_summary else R.string.dynamic_color_unsupported))
+                    },
+                    trailingContent = { Switch(checked = settings.dynamicColor && supported, onCheckedChange = null) },
+                ) {
+                    Text(stringResource(R.string.dynamic_color))
+                }
+            }
+
+            section(R.string.settings_chats)
+            item(key = "deleteAll") {
+                SegmentedListItem(
+                    onClick = { confirmDeleteAll = true },
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+                    colors = segmentColors(),
+                    leadingContent = {
+                        Icon(painterResource(R.drawable.ic_delete_forever), contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                    },
+                    supportingContent = { Text(stringResource(R.string.delete_all_chats_summary)) },
+                ) {
+                    Text(stringResource(R.string.delete_all_chats), color = MaterialTheme.colorScheme.error)
+                }
+            }
+
+            section(R.string.settings_about)
+            item(key = "version") {
+                SegmentedListItem(
+                    onClick = {},
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+                    colors = segmentColors(),
+                    leadingContent = { Icon(painterResource(R.drawable.ic_info), contentDescription = null) },
+                    supportingContent = { Text(stringResource(R.string.version, version)) },
+                ) {
+                    Text(stringResource(R.string.app_name))
+                }
+            }
+        }
+    }
+
+    if (confirmDeleteAll) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAll = false },
+            icon = { Icon(painterResource(R.drawable.ic_delete_forever), contentDescription = null) },
+            title = { Text(stringResource(R.string.delete_all_chats_title)) },
+            text = { Text(stringResource(R.string.delete_all_chats_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteAllChats()
+                    confirmDeleteAll = false
+                    onAllChatsDeleted()
+                }) { Text(stringResource(R.string.delete_all)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteAll = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+}
+
+/** Segmented groups sit on a container so they read as one group; the chosen theme uses the secondary container. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun segmentColors() = ListItemDefaults.colors(
+    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+)
+
+private fun LazyListScope.section(title: Int) {
+    item(key = "section$title") {
+        Text(
+            stringResource(title),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp),
+        )
+    }
+}

@@ -2,7 +2,7 @@
 
 A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a commit that compiles. Items are ticked only once they are built and the app compiles. Items that also need testing on a real phone are marked 📱.
 
-**Status:** Step 1 done. Next: Step 2.
+**Status:** Step 2 done. Next: Step 3.
 
 ## Planning
 - [x] Plan written ([PLAN.md](PLAN.md))
@@ -24,17 +24,21 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [x] Simulated streaming replies
 - [ ] 📱 Check on a real phone: layout, keyboard, edge-to-edge, dark mode
 
-## Step 2: Storage, chat list, settings
-- [ ] Room database: chats, messages (append-only log), attachments
-- [ ] Chats saved and reopened; auto-title from the first message
-- [ ] Rename and delete (in the chat list)
-- [ ] Search across chats (Room FTS4)
-- [ ] Pinned chats
-- [ ] Folders (projects)
-- [ ] Temporary chats: never saved, excluded from search and memory
-- [ ] Settings screen: theme (system/light/dark), dynamic color or accent
-- [ ] DataStore for settings
-- [ ] Large-screen layout: permanent expanded rail on tablets and foldables
+## Step 2: Storage, chat list, settings ✅
+- [x] Room database: chats, messages (append-only log), folders
+- [x] Chats saved and reopened; auto-title from the first message
+- [x] Rename and delete (long-press or ⋮ on a chat in the list)
+- [x] Search across chats: titles and message text (Room FTS4, prefix match, snippets)
+- [x] Pinned chats
+- [x] Folders (projects): create, rename, delete (chats stay), move chats in and out
+- [x] Temporary chats: never saved, excluded from search and memory
+- [x] Settings screen: theme (system/light/dark), dynamic color, delete all chats, version
+- [x] DataStore for settings
+- [x] Large-screen layout: permanent expanded rail on tablets and foldables
+- [x] Unit tests (Robolectric): saving, search, delete cascade, folder delete, titles
+- [ ] Moved to step 7: attachments table (it comes with image input)
+- [ ] Moved to Later: accent color picker for phones without dynamic color (they get the default palette for now)
+- [ ] 📱 Check on a real phone: list gestures, dialogs, search, settings, tablet/foldable layout
 
 ## Step 3: On-device model (LiteRT-LM)
 - [ ] `LlmEngine` interface; `LiteRtEngine` implementation
@@ -81,6 +85,7 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [ ] Read aloud with Android `TextToSpeech`
 
 ## Step 7: Attachments and voice
+- [ ] Attachments table in Room (moved from step 2)
 - [ ] Photo picker; images resized with `ImageDecoder`
 - [ ] Images understood by Gemma 4 on the device
 - [ ] Text files attached into the prompt
@@ -109,6 +114,7 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [ ] Accessibility pass: TalkBack labels, 48 dp touch targets, font scaling
 
 ## Later
+- [ ] Accent color picker for phones without dynamic color (moved from step 2)
 - [ ] Interactive ` ```ui ` blocks compatible with the ChatUI server
 - [ ] Export and import chats in the ChatUI server's Markdown/ZIP format
 - [ ] Semantic search with EmbeddingGemma (Kiwix and chat recall)
