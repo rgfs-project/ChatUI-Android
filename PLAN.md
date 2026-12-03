@@ -9,6 +9,16 @@ An offline-first AI chat app for Android. A model running on the phone answers q
 - Use the best available local inference setup (based on how Unsloth runs models locally).
 - Offer internet features (model downloads, web search, Claude) as optional add-ons.
 
+## Design principles
+
+1. **Design the way Google intends.** Follow the **Material 3 (Expressive)** guidelines (m3.material.io) and Android's design guidance as written, without inventing a custom design language:
+   - **Stock components with their default tokens** (color roles, type scale, shapes, elevation, motion). No custom-drawn widgets where a Material component exists. Theming changes only fonts and the seed color.
+   - **For patterns the guidelines don't cover** (chat layouts, streaming replies), follow how **Google's own apps** do it, such as Gemini and Google Messages.
+   - **The reference screenshot (iOS) sets only the content and layout:** a clean top bar, the user's messages as bubbles, assistant replies as full-width text, and a bottom input area. On Android these become a `CenterAlignedTopAppBar`, a `ModalNavigationDrawer` for chats, and a bottom input bar built from a Material text field and icon buttons.
+   - **Platform behavior:** dynamic color (Material You), edge-to-edge, predictive back, IME insets, haptics, ripples, system dialogs and share sheet, per-app language, and adaptive layouts for tablets and foldables.
+   - **Accessibility:** 48 dp touch targets, TalkBack labels on every control, support for font scaling, and contrast that comes from Material's color roles.
+2. **Prefer native libraries.** Order of preference: the **Android platform**, then **Jetpack/AndroidX**, then **Google (Android-specific)** libraries, and only then third-party. A third-party library is used only when nothing native exists, and that choice is noted in this plan.
+
 ## Research: how Unsloth runs models locally
 
 Sources: https://github.com/unslothai/unsloth and https://unsloth.ai/docs, read on 2026-12-03.
@@ -68,25 +78,37 @@ The same table lists Gemma 4 E4B at 22 tok/s decode on GPU (18 on CPU). llama.cp
 
 ## Tech stack
 
-| Area | Choice |
-|---|---|
-| Language and UI | Kotlin, Jetpack Compose, Material 3 (dynamic color) |
-| Architecture | Single activity, MVVM (ViewModel + StateFlow) |
-| Local inference | **LiteRT-LM** (primary: GPU/NPU, Kotlin API); **llama.cpp** via the NDK (secondary: any GGUF). Both behind an `LlmEngine` interface |
-| Speech | Gemma 4 audio input via LiteRT-LM; whisper-tiny or Parakeet (LiteRT) as fallback |
-| Semantic search | EmbeddingGemma 2 (LiteRT), alongside Kiwix full-text search |
-| Offline knowledge | libkiwix (reads ZIM files, with full-text search) |
-| Storage | Room (chats and messages), DataStore (settings), encrypted storage (API key) |
-| Images | Android photo picker, Coil |
-| Fonts | Google Sans Flex (UI), Google Sans (fallback), Google Sans Code (code), bundled (OFL license) |
-| Icons | Material Symbols (Rounded), only the icons we use, bundled as vector drawables so they work offline (Apache-2.0) |
-| Online add-ons | OkHttp (downloads, web search), Anthropic Java SDK (Claude) |
-| Minimum Android version | API 26 (Android 8.0); arm64-v8a |
+Source column: **P** = Android platform, **J** = Jetpack/AndroidX, **G** = Google library for Android, **3P** = third party.
+
+| Area | Choice | Source |
+|---|---|---|
+| Language and UI | Kotlin, Jetpack Compose, Material 3 (Expressive), dynamic color | J |
+| Architecture | Single activity, ViewModel + StateFlow, Navigation Compose | J |
+| Local inference (primary) | LiteRT-LM (GPU/NPU, Kotlin API) | G |
+| Local inference (secondary) | llama.cpp via the NDK, for GGUF files | 3P (no native equivalent for GGUF) |
+| Offline knowledge | libkiwix (ZIM files, full-text search) | 3P (the only ZIM reader) |
+| Storage | Room (chats), DataStore (settings) | J |
+| Secrets (API key) | Android Keystore, which encrypts the key | P |
+| File access | Storage Access Framework (`OpenDocument`) for models and ZIM files | P |
+| Images | Photo picker (`PickVisualMedia`); `ImageDecoder` for loading and resizing | P/J |
+| Voice input | `SpeechRecognizer.createOnDeviceSpeechRecognizer` (offline, Android 12+); Gemma 4 audio as an option | P |
+| Text-to-speech (optional) | `TextToSpeech` | P |
+| Markdown | Our own small renderer to Compose `AnnotatedString` (headings, lists, bold/italic, links, code blocks, tables) | own code |
+| Code blocks | Google Sans Code; copy button via `ClipboardManager` | P |
+| Downloads (online add-on) | `DownloadManager` for model and ZIM files (resumes, shows a notification) | P |
+| HTTP (online add-on) | `HttpURLConnection` for web search and Claude calls | P |
+| Claude (online add-on) | Anthropic Java SDK | 3P (official SDK) |
+| Background work | WorkManager (downloads, indexing) | J |
+| Fonts | Google Sans Flex, Google Sans, Google Sans Code, bundled; mapped onto the Material 3 type scale | G (OFL) |
+| Icons | Material Symbols (Rounded) as vector drawables | G (Apache-2.0) |
+| Minimum Android version | API 26 (Android 8.0); arm64-v8a. On-device speech requires Android 12+ | — |
+
+**Removed in favor of native options:** Coil (now `ImageDecoder`), OkHttp (now `HttpURLConnection` and `DownloadManager`), a markdown library (now our own renderer), Jetpack Security Crypto (deprecated; now Android Keystore), whisper.cpp (now Android's on-device `SpeechRecognizer`).
 
 ## Features
 
 ### Offline core
-1. **Chat screen** in the style of the reference screenshot:
+1. **Chat screen** in the layout of the reference screenshot, built from Material 3 components:
    - **Top bar:** menu (opens the chat drawer), new chat, and an overflow menu.
    - **Messages:** the user's in rounded bubbles on the right; the assistant's as full-width text with no bubble.
    - **Input pill:** a floating bar with **+** (attachments), a text field, a mic button, and a send button that becomes a stop button while a reply is streaming.
@@ -101,7 +123,7 @@ The same table lists Gemma 4 E4B at 22 tok/s decode on GPU (18 on CPU). llama.cp
 4. **Conversations:** saved on the device, listed in a drawer, auto-titled from the first message; delete and rename.
 5. **Markdown and code blocks**, with a copy button.
 6. **Image attachments:** understood on the device by Gemma 4.
-7. **Voice input:** on the device, through Gemma 4's audio support if llama.cpp handles it on Android; otherwise whisper.cpp.
+7. **Voice input:** Android's on-device `SpeechRecognizer` (offline, Android 12+), with Gemma 4 audio input as an option.
 8. **Settings:** model manager, ZIM library, theme (system/light/dark), and default sampling settings.
 
 ### Online add-ons (optional, off by default)
