@@ -18,13 +18,14 @@ Sources: https://github.com/unslothai/unsloth and https://unsloth.ai/docs, read 
 - **Phone-sized models:** Gemma 4 **E2B** and **E4B** are "designed for phones". The **QAT** versions keep near-original quality at 4-bit, and Unsloth publishes them as Dynamic `UD-Q4_K_XL` GGUFs.
 - **Licensing:** the Unsloth core is Apache-2.0, but the **Studio UI is AGPL-3.0**. We reimplement its ideas and copy none of its code.
 
-**Decision:** llama.cpp + Unsloth GGUFs. It is what Studio uses for chat, it loads the files without conversion, and it runs any GGUF.
+**Takeaway:** Unsloth's recommended models and sampling settings carry over. The runtime decision is in the next section.
 
 ### Recommended models
 
 | Model | Quant | Size | RAM needed | Role |
 |---|---|---|---|---|
-| `unsloth/gemma-4-E2B-it` (QAT) | `UD-Q4_K_XL` | 2.6 GB | ~3 GB | **Default.** Text, image and audio; 128K context |
+| `litert-community/gemma-4-E2B-it-litert-lm` | `.litertlm` | 2.58 GB | 676 MB CPU on GPU | **Default (LiteRT-LM).** Text, image and audio |
+| `unsloth/gemma-4-E2B-it` (QAT) | `UD-Q4_K_XL` | 2.6 GB | ~3 GB | Default for llama.cpp. Text, image and audio; 128K context |
 | `unsloth/gemma-4-E4B-it` (QAT) | `UD-Q4_K_XL` | 4.2 GB | ~5 GB | Higher quality, for phones with 8 GB+ RAM |
 | Qwen3.5 0.8B / 2B | 4-bit | — | ~3.5 GB | Lite option for older phones |
 
@@ -35,13 +36,45 @@ Sources: https://github.com/unslothai/unsloth and https://unsloth.ai/docs, read 
 - **Qwen3.5, non-thinking mode:** temperature 0.7, presence_penalty 1.5. Thinking is off by default on the small sizes.
 - **Thinking switch:** the chat template's `enable_thinking` flag, for both families.
 
+## Research: choosing the on-device runtime
+
+Researched on 2026-12-03 from each project's README and docs.
+
+| Runtime | Model format | Acceleration on Android | Android API | Notes |
+|---|---|---|---|---|
+| **LiteRT-LM** (Google; TensorFlow Lite is now called LiteRT) | `.litertlm` | CPU, **GPU**, NPU | **Kotlin, stable**, on Google Maven (`com.google.ai.edge.litertlm:litertlm-android`) | Powers Chrome, Chromebook Plus and Pixel Watch. Vision, audio, tool use, multi-token prediction. Apache-2.0 |
+| **llama.cpp** | GGUF (any) | CPU (Arm kernels up to SME2); OpenCL/Vulkan GPU builds | Kotlin binding in `examples/llama.android`; we build it with the NDK | Runs any GGUF, including Unsloth Dynamic quants. Used by Unsloth Studio. MIT |
+| ExecuTorch (Meta/PyTorch) | `.pte` | CPU, Vulkan, NPU backends | Android AAR on Maven Central | Unsloth's phone guide uses it. Each model needs export (often after QAT) |
+| MNN (Alibaba) | MNN | CPU, OpenCL GPU | Own chat app; we build it with the NDK | Strong on Qwen models |
+| MLC LLM | compiled | OpenCL (Adreno) | Own app and SDK | Each model must be compiled |
+
+**Published Gemma 4 E2B numbers from LiteRT-LM (Samsung S26 Ultra):**
+
+| Backend | Prefill (tok/s) | Decode (tok/s) | Time to first token | Peak CPU memory |
+|---|---|---|---|---|
+| CPU | 557 | 47 | 1.8 s | 1733 MB |
+| GPU | 3808 | 52 | **0.3 s** | **676 MB** |
+
+The same table lists Gemma 4 E4B at 22 tok/s decode on GPU (18 on CPU). llama.cpp publishes no comparable Android numbers, so we will measure it ourselves.
+
+**Ready-made LiteRT-LM models** (`litert-community` on Hugging Face) include Gemma 4 E2B/E4B/12B, Qwen3.5 0.8B/2B/4B, Qwen3 0.6B–4B, Phi-4-mini, and LFM2.5 1.2B. The same place also has **whisper-tiny** and **Parakeet** (speech-to-text), **Kokoro** (text-to-speech), and **EmbeddingGemma 2** (embeddings, useful for semantic search over Kiwix).
+
+### Decision: LiteRT-LM first, llama.cpp second
+
+- **Primary engine: LiteRT-LM.** On the GPU, prefill is about 7x faster than on the CPU (the part that matters most when we feed it Kiwix passages), the first token arrives in 0.3 s, and it uses less CPU memory. It ships as a stable Kotlin library from Google, so there's no NDK build. It also handles images, audio and tool use for Gemma 4 out of the box.
+- **Secondary engine: llama.cpp**, for "bring any GGUF" (including Unsloth's Dynamic quants and models with no `.litertlm` version). It is built with the NDK in a later step.
+- **Both sit behind one `LlmEngine` interface**, so the chat code doesn't care which engine runs. A built-in benchmark screen will compare them on the user's own phone.
+- **Trade-off:** LiteRT-LM only runs converted `.litertlm` models, so the model list is smaller than GGUF's. Unsloth's GGUFs need llama.cpp.
+
 ## Tech stack
 
 | Area | Choice |
 |---|---|
 | Language and UI | Kotlin, Jetpack Compose, Material 3 (dynamic color) |
 | Architecture | Single activity, MVVM (ViewModel + StateFlow) |
-| Local inference | llama.cpp via the NDK and JNI, with multimodal support (`mtmd`) for images and audio |
+| Local inference | **LiteRT-LM** (primary: GPU/NPU, Kotlin API); **llama.cpp** via the NDK (secondary: any GGUF). Both behind an `LlmEngine` interface |
+| Speech | Gemma 4 audio input via LiteRT-LM; whisper-tiny or Parakeet (LiteRT) as fallback |
+| Semantic search | EmbeddingGemma 2 (LiteRT), alongside Kiwix full-text search |
 | Offline knowledge | libkiwix (reads ZIM files, with full-text search) |
 | Storage | Room (chats and messages), DataStore (settings), encrypted storage (API key) |
 | Images | Android photo picker, Coil |
@@ -58,7 +91,7 @@ Sources: https://github.com/unslothai/unsloth and https://unsloth.ai/docs, read 
    - **Messages:** the user's in rounded bubbles on the right; the assistant's as full-width text with no bubble.
    - **Input pill:** a floating bar with **+** (attachments), a text field, a mic button, and a send button that becomes a stop button while a reply is streaming.
    - **↓ button:** appears when scrolled up, to jump to the latest message.
-2. **On-device model:** load any GGUF file; stream replies; stop; a thinking toggle with collapsible reasoning; sampling presets for each model; a context-size cap and a warning when RAM is low.
+2. **On-device model:** load a `.litertlm` (LiteRT-LM) or GGUF (llama.cpp) file; choose CPU or GPU; stream replies; stop; a thinking toggle with collapsible reasoning; sampling presets for each model; a context-size cap and a warning when RAM is low.
 3. **Kiwix knowledge:**
    - **Library:** add `.zim` files through the system file picker.
    - **Retrieval:** before the model answers, the app searches the ZIM files and passes it the best passages.
@@ -83,7 +116,7 @@ Sources: https://github.com/unslothai/unsloth and https://unsloth.ai/docs, read 
 app/src/main/
   java/com/rgfs/chatui/
     data/        Room entities and DAOs, repositories, settings
-    llm/         LlamaEngine (JNI wrapper), chat templates, sampling presets, tool-call repair
+    llm/         LlmEngine interface, LiteRtEngine, LlamaEngine (JNI wrapper), chat templates, sampling presets, tool-call repair
     kiwix/       ZIM library, search, retrieval
     online/      downloads, web search, Claude client
     ui/chat/     ChatScreen, MessageBubble, AssistantMessage, InputBar, CodeBlock, SourceChips
@@ -103,18 +136,20 @@ Each step ends with a commit that compiles.
 
 1. Project skeleton, fonts, icons, theme, and the chat UI with fake replies.
 2. Room storage, conversation drawer, settings screen.
-3. llama.cpp: NDK build, model loading, streaming, stop, thinking toggle, presets.
+3. LiteRT-LM engine: model loading, GPU/CPU, streaming, stop, thinking toggle, presets.
 4. Kiwix: library, search, retrieval, source chips, article reader.
 5. Markdown and code blocks.
 6. Image attachments and voice input.
-7. Online add-ons: model downloads, web search, Claude.
-8. GitHub Actions APK build and a README.
+7. llama.cpp engine (NDK build) for GGUF files, plus a benchmark screen.
+8. Online add-ons: model downloads, web search, Claude.
+9. GitHub Actions APK build and a README.
 
 ## Risks
 
 - **Speed and memory vary by phone.** The app's design is checked by compiling; speed and memory use must be measured on a real device.
 - **Native builds** (llama.cpp, libkiwix) are the part most likely to need iteration.
-- **Audio input** through llama.cpp on Android is unconfirmed; whisper.cpp is the fallback.
+- **GPU support varies by phone.** LiteRT-LM falls back to the CPU when the GPU backend isn't available.
+- **LiteRT-LM's published numbers come from flagship phones.** Mid-range phones will be slower.
 - **APK size:** an estimated 40–60 MB. Models and ZIM files are separate downloads.
 - **Small models make more mistakes than Claude.** Kiwix retrieval and source citations help offset that.
 
@@ -122,4 +157,5 @@ Each step ends with a commit that compiles.
 
 1. Is the app name and package `ChatUI` / `com.rgfs.chatui`?
 2. What is the minimum phone: 6 GB RAM (E2B default), or also 4 GB (Qwen3.5 0.8B)?
-3. Should the offline core (steps 1–6) be finished before any online add-on?
+3. Should the llama.cpp/GGUF engine be in v1, or later?
+4. Should the offline core (steps 1–6) be finished before any online add-on?
