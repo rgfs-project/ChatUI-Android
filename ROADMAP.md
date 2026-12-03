@@ -35,7 +35,7 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [x] Settings screen: theme (system/light/dark), dynamic color, delete all chats, version
 - [x] DataStore for settings
 - [x] Large-screen layout: permanent expanded rail on tablets and foldables
-- [x] Chat list layout: one left edge, 48dp rows, contained search bar on top, chats grouped by time (Today, Yesterday, Previous 7/30 days, months), New chat extended FAB and Settings at the bottom
+- [x] Chat list layout: one left edge, 48dp rows, contained search bar and Settings on top, chats grouped by time (Today, Yesterday, Previous 7/30 days, months), New chat extended FAB at the bottom; Temporary chat only as a toggle (with tooltip) in a new chat's top bar
 - [x] Timestamps in the chat: date and time above the first message and after gaps of 30+ minutes
 - [x] Temporary chat toggle in the top bar of an empty chat
 - [x] Collapsible sections in the chat list; New chat highlighted while on an empty chat

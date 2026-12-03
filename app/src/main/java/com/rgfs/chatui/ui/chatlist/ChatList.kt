@@ -29,7 +29,6 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -73,7 +72,6 @@ import java.time.format.DateTimeFormatter
 interface ChatListActions {
     fun onQueryChange(query: String)
     fun onNewChat()
-    fun onTemporaryChat()
     fun onOpenChat(id: Long)
     fun onSetPinned(chat: ChatListItem, pinned: Boolean)
     /** Rename, move, delete and new-folder dialogs. */
@@ -82,8 +80,9 @@ interface ChatListActions {
 }
 
 /**
- * The chat list inside the navigation rail: a contained search bar, Temporary chat, pinned
- * chats, folders and chats grouped by time, with New chat and Settings at the bottom. Icons, section
+ * The chat list inside the navigation rail: a contained search bar, Settings, pinned chats,
+ * folders and chats grouped by time, with New chat at the bottom. Temporary chat lives only in a
+ * new chat's top bar. Icons, section
  * headers and chat titles share one leading edge.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,7 +91,6 @@ fun ChatList(
     chats: List<ChatListItem>,
     folders: List<FolderEntity>,
     currentChatId: Long?,
-    temporary: Boolean,
     searchResults: List<SearchHit>,
     actions: ChatListActions,
     modifier: Modifier = Modifier,
@@ -138,9 +136,9 @@ fun ChatList(
                 return@LazyColumn
             }
 
-            item(key = "temporary") {
-                ListRow(selected = temporary, onClick = actions::onTemporaryChat, icon = R.drawable.ic_history_toggle_off) {
-                    Text(stringResource(R.string.temporary_chat))
+            item(key = "settings") {
+                ListRow(selected = false, onClick = actions::onOpenSettings, icon = R.drawable.ic_settings) {
+                    Text(stringResource(R.string.settings))
                 }
             }
 
@@ -183,16 +181,6 @@ fun ChatList(
             text = { Text(stringResource(R.string.new_chat)) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
         )
-        }
-
-        HorizontalDivider(Modifier.padding(horizontal = RowInset + ContentStart))
-        ListRow(
-            selected = false,
-            onClick = actions::onOpenSettings,
-            icon = R.drawable.ic_settings,
-            modifier = Modifier.padding(vertical = 8.dp),
-        ) {
-            Text(stringResource(R.string.settings))
         }
     }
 }

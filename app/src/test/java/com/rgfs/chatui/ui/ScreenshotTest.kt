@@ -93,7 +93,6 @@ class ScreenshotTest {
                     chats = chats,
                     folders = listOf(FolderEntity(1, "Cooking", 0)),
                     currentChatId = 3,
-                    temporary = false,
                     searchResults = hits,
                     actions = NoActions,
                     modifier = Modifier.fillMaxHeight(),
@@ -109,7 +108,7 @@ class ScreenshotTest {
         compose.setContent {
             ChatUITheme(themeMode = ThemeMode.Dark, dynamicColor = false) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                    Column { ChatList(chats.map { it.copy(folderId = null) }, emptyList(), 3, false, emptyList(), NoActions, Modifier.fillMaxHeight()) }
+                    Column { ChatList(chats.map { it.copy(folderId = null) }, emptyList(), 3, emptyList(), NoActions, Modifier.fillMaxHeight()) }
                 }
             }
         }
@@ -139,7 +138,6 @@ class ScreenshotTest {
     private object NoActions : ChatListActions {
         override fun onQueryChange(query: String) {}
         override fun onNewChat() {}
-        override fun onTemporaryChat() {}
         override fun onOpenChat(id: Long) {}
         override fun onSetPinned(chat: ChatListItem, pinned: Boolean) {}
         override fun onShowDialog(dialog: ChatListDialog) {}

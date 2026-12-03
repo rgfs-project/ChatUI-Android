@@ -89,7 +89,6 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit) {
         object : ChatListActions {
             override fun onQueryChange(query: String) { viewModel.searchQuery.value = query }
             override fun onNewChat() { viewModel.newChat(); closeRail() }
-            override fun onTemporaryChat() { viewModel.newChat(temporary = true); closeRail() }
             override fun onOpenChat(id: Long) { viewModel.openChat(id); closeRail() }
             override fun onSetPinned(chat: ChatListItem, pinned: Boolean) { viewModel.setPinned(chat.id, pinned) }
             override fun onShowDialog(dialog: ChatListDialog) { pendingDialog(dialog) }
@@ -112,7 +111,6 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit) {
             chats = state.chats,
             folders = state.folders,
             currentChatId = state.currentChatId,
-            temporary = state.temporary,
             searchResults = results,
             actions = listActions,
         )

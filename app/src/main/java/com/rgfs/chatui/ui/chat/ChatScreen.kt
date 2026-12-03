@@ -76,6 +76,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.TooltipBox
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.FilledTonalIconButton
 import com.rgfs.chatui.R
@@ -134,7 +139,14 @@ fun ChatScreen(
                     },
                     actions = {
                         if (state.messages.isEmpty()) {
-                            // A new chat can be made temporary before the first message.
+                            // A new chat can be made temporary before the first message. The tooltip
+                            // names the icon on long-press and hover.
+                            val label = stringResource(R.string.temporary_chat)
+                            TooltipBox(
+                                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+                                tooltip = { PlainTooltip { Text(label) } },
+                                state = rememberTooltipState(),
+                            ) {
                             FilledTonalIconToggleButton(
                                 checked = state.temporary,
                                 onCheckedChange = onSetTemporary,
@@ -145,7 +157,8 @@ fun ChatScreen(
                                     checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 ),
                             ) {
-                                Icon(painterResource(R.drawable.ic_history_toggle_off), stringResource(R.string.temporary_chat))
+                                Icon(painterResource(R.drawable.ic_history_toggle_off), label)
+                            }
                             }
                         } else if (showNewChatButton) {
                             IconButton(onClick = onNewChat) {
