@@ -248,4 +248,12 @@
     <string name="not_set">Not set</string>
     <string name="server_unreachable">Can’t connect</string>
     <string name="tools">Tools</string>
+    <string name="voice_mode">Voice mode</string>
+    <string name="voice_thinking">Thinking…</string>
+    <string name="voice_speaking">Speaking…</string>
+    <string name="voice_paused">Paused</string>
+    <string name="voice_tap_to_interrupt">Tap to interrupt</string>
+    <string name="mute">Mute</string>
+    <string name="unmute">Unmute</string>
+    <string name="end_voice">End voice mode</string>
 </resources>

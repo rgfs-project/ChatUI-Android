@@ -15,6 +15,7 @@ A chat app that runs language models on your phone. Everything works offline: th
 - **Offline libraries.** Search ZIM files (Wikipedia, Stack Exchange and more) through libkiwix. Replies cite numbered sources, and the articles open in a built-in reader.
 - **Rich replies.** Markdown, code with syntax colours and a copy button, tables, and documents you can open, copy or share.
 - **Attachments and voice.** Pictures (for models that can see), text files, the camera, and speech input.
+- **Voice mode.** Tap the waveform button to talk hands-free: it listens, answers, reads the reply aloud and listens again, using the phone's own speech recognition and voices.
 - **Your chats, organized.** Search, pinned chats, folders, temporary chats that are never saved, and editing a sent message to ask again.
 - **Online add-ons, off by default.** Claude with your own API key, your own OpenAI-compatible server, web search, and downloads of models and libraries.
 - **Phones and tablets.** On a tablet or an unfolded foldable, the chat list stays open beside the chat.
@@ -29,8 +30,8 @@ The design follows Material 3 Expressive. The build plan is in [PLAN.md](PLAN.md
 | Chat list | Attachments | Documents |
 | <img src="docs/screenshots/edit.png" width="240" alt="A sent message being edited, with Cancel and Send"> | <img src="docs/screenshots/long-chat.png" width="240" alt="A divider marking where older turns are kept only as summaries"> | <img src="docs/screenshots/get-models.png" width="240" alt="The Get models screen with downloadable models and a download in progress"> |
 | Editing a message | A long chat, summarized | Get models |
-| <img src="docs/screenshots/catalog.png" width="240" alt="The Kiwix catalog in dark theme with Wikipedia libraries to download"> | | |
-| Offline library catalog | | |
+| <img src="docs/screenshots/catalog.png" width="240" alt="The Kiwix catalog in dark theme with Wikipedia libraries to download"> | <img src="docs/screenshots/voice-mode.png" width="240" alt="Voice mode: a glowing circle that follows your voice, with Mute and End buttons"> | |
+| Offline library catalog | Voice mode | |
 
 <p align="center">
   <img src="docs/screenshots/tablet.png" width="720" alt="The tablet layout: the chat list in a sidebar beside the chat">

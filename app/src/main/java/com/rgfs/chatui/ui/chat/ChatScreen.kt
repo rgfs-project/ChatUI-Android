@@ -159,6 +159,7 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     var showContext by remember { mutableStateOf(false) }
     val speaker = rememberSpeaker()
+    var voiceMode by rememberSaveable { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val scope = rememberCoroutineScope()
 
@@ -334,6 +335,7 @@ fun ChatScreen(
                     onShowError = onShowError,
                     web = if (state.online) state.webSearch else null,
                     onSetWeb = onSetWeb,
+                    onVoiceMode = { voiceMode = true },
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).widthIn(max = MaxContentWidth),
                 )
             }
@@ -342,6 +344,18 @@ fun ChatScreen(
     }
     if (showContext) {
         ContextSheet(state, onCompact = onCompact, onDismiss = { showContext = false })
+    }
+    if (voiceMode) {
+        CompositionLocalProvider(LocalSpeaker provides speaker) {
+            VoiceMode(
+                messages = state.messages,
+                isGenerating = state.isGenerating,
+                canSend = state.canSend,
+                onSend = onSend,
+                onStop = onStop,
+                onClose = { voiceMode = false },
+            )
+        }
     }
 }
 
@@ -735,6 +749,8 @@ private fun InputBar(
     /** Searching the web: on, off, or null while online features are off. */
     web: Boolean? = null,
     onSetWeb: (Boolean) -> Unit = {},
+    /** Opens hands-free voice mode; shown in place of Send while there's nothing typed. */
+    onVoiceMode: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -819,6 +835,10 @@ private fun InputBar(
                     if (generating) {
                         FilledIconButton(onClick = onStop, modifier = Modifier.size(SendSize)) {
                             Icon(painterResource(R.drawable.ic_stop), stringResource(R.string.stop))
+                        }
+                    } else if (!hasText && onVoiceMode != null) {
+                        FilledIconButton(onClick = onVoiceMode, enabled = canSend, modifier = Modifier.size(SendSize)) {
+                            Icon(painterResource(R.drawable.ic_graphic_eq), stringResource(R.string.voice_mode))
                         }
                     } else {
                         FilledIconButton(

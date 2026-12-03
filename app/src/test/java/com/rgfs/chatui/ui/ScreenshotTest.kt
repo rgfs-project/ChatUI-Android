@@ -365,6 +365,22 @@ class ScreenshotTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/attach_sheet.png")
     }
 
+    @Test fun voiceMode() {
+        compose.setContent {
+            ChatUITheme(themeMode = ThemeMode.Dark, dynamicColor = false) {
+                com.rgfs.chatui.ui.chat.VoiceModeContent(
+                    phase = com.rgfs.chatui.ui.chat.VoicePhase.Listening,
+                    level = 0.6f,
+                    status = "How far is the moon?",
+                    isError = false,
+                    muted = false,
+                    onOrb = {}, onMute = {}, onClose = {},
+                )
+            }
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/voice_mode.png")
+    }
+
     @Test fun listening() {
         compose.setContent {
             ChatUITheme(themeMode = ThemeMode.Dark, dynamicColor = false) {
