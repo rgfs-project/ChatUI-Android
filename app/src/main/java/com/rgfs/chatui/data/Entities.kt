@@ -66,6 +66,8 @@ data class MessageEntity(
     /** Display name of the model that wrote an assistant message. */
     val model: String? = null,
     val createdAt: Long,
+    /** Offline-library articles the reply was given, one per line (see [Source]). */
+    val sources: String? = null,
 )
 
 /** Full-text index over message text, kept in sync with [MessageEntity] by Room. */
@@ -139,3 +141,35 @@ data class FactEntity(
     val supersededBy: Long? = null,
     val createdAt: Long,
 )
+
+/** A ZIM file (an offline library such as Wikipedia) the user added. It stays where it is. */
+@Entity(tableName = "zim_files")
+data class ZimEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** The document the user picked, with a persisted read permission. */
+    val uri: String,
+    val fileName: String,
+    val title: String,
+    val description: String? = null,
+    val language: String? = null,
+    val articleCount: Int = 0,
+    val sizeBytes: Long = 0,
+    val hasFullText: Boolean = false,
+    /** Searched before replies when the Library chip is on. */
+    val enabled: Boolean = true,
+    val addedAt: Long,
+)
+
+/** An article a reply drew on. */
+data class Source(val zimId: Long, val path: String, val title: String) {
+    companion object {
+        fun encode(sources: List<Source>): String? =
+            sources.takeIf { it.isNotEmpty() }?.joinToString("\n") { "${it.zimId}\t${it.path}\t${it.title.replace('\n', ' ').replace('\t', ' ')}" }
+
+        fun decode(text: String?): List<Source> =
+            text.orEmpty().lines().mapNotNull { line ->
+                val parts = line.split('\t')
+                if (parts.size < 3) null else parts[0].toLongOrNull()?.let { Source(it, parts[1], parts[2]) }
+            }
+    }
+}

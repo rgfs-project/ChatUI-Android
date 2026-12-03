@@ -4,6 +4,8 @@ import android.app.Application
 import com.rgfs.chatui.data.AppDatabase
 import com.rgfs.chatui.data.ChatRepository
 import com.rgfs.chatui.data.SettingsRepository
+import com.rgfs.chatui.kiwix.KiwixLibrary
+import com.rgfs.chatui.kiwix.OfflineLibrary
 import com.rgfs.chatui.ledger.Compactor
 import com.rgfs.chatui.ledger.Ledger
 import com.rgfs.chatui.llm.LiteRtEngine
@@ -21,4 +23,7 @@ class ChatApplication : Application() {
     val modelStore by lazy { ModelStore(this) }
     val ledger by lazy { Ledger(database.ledgerDao()) }
     val compactor by lazy { Compactor(database.ledgerDao(), llmEngine) }
+
+    /** Offline libraries (Kiwix ZIM files). */
+    val offlineLibrary: OfflineLibrary by lazy { KiwixLibrary(this, database.zimDao()) }
 }

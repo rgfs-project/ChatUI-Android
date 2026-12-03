@@ -8,6 +8,10 @@ import com.rgfs.chatui.data.ChatRepository
 import com.rgfs.chatui.data.FolderEntity
 import com.rgfs.chatui.data.MessageEntity
 import com.rgfs.chatui.data.SearchHit
+import com.rgfs.chatui.data.Source
+import com.rgfs.chatui.data.ZimEntity
+import com.rgfs.chatui.kiwix.OfflineLibrary
+import com.rgfs.chatui.kiwix.Retriever
 import com.rgfs.chatui.data.Settings
 import com.rgfs.chatui.data.SettingsRepository
 import com.rgfs.chatui.llm.EngineState
@@ -63,6 +67,10 @@ data class Message(
     val thought: String? = null,
     /** How long it thought; null while it is still thinking. */
     val thoughtMillis: Long? = null,
+    /** Offline-library articles the reply was given. */
+    val sources: List<Source> = emptyList(),
+    /** The offline library is being searched for this reply. */
+    val searching: Boolean = false,
 )
 
 data class ChatUiState(
@@ -93,7 +101,14 @@ data class ChatUiState(
     val contextTokens: Int = Settings().contextTokens,
     /** Older turns of this chat are being summarized. */
     val compacting: Boolean = false,
+    /** The offline libraries added (ZIM files). */
+    val libraries: List<ZimEntity> = emptyList(),
+    /** Search the offline library before answering. */
+    val useLibrary: Boolean = true,
 ) {
+    /** The Library chip shows once a library can be searched. */
+    val hasLibrary: Boolean get() = libraries.any { it.enabled && it.hasFullText }
+
     /** How full the context window is, 0 to 1. */
     val contextFraction: Float get() = (contextUsed.toFloat() / contextTokens.coerceAtLeast(1)).coerceIn(0f, 1f)
 
@@ -147,7 +162,9 @@ class ChatViewModel(
     private val settingsRepository: SettingsRepository,
     private val ledger: Ledger,
     private val compactor: Compactor,
+    private val library: OfflineLibrary,
 ) : ViewModel() {
+    private val retriever = Retriever(library)
     private val session = MutableStateFlow(Session())
     private val streaming = MutableStateFlow<Streaming?>(null)
     private val importProgress = MutableStateFlow<Float?>(null)
@@ -172,8 +189,8 @@ class ChatViewModel(
         combine(session, savedMessages, streaming, title, ::ChatParts),
         combine(repository.chats, repository.folders, ::Pair),
         combine(engine.state, modelStore.models, importProgress, error, ::ModelParts),
-        combine(settings, ledgerSnapshot, compactingChatId, ::LedgerParts),
-    ) { parts, (chats, folders), model, (settings, snapshot, compactingId) ->
+        combine(settings, ledgerSnapshot, compactingChatId, library.files, ::LedgerParts),
+    ) { parts, (chats, folders), model, (settings, snapshot, compactingId, libraries) ->
         val s = parts.session
         val contextTokens = (model.engine as? EngineState.Ready)?.contextTokens ?: settings.contextTokens
         val base = if (s.temporary) s.temporaryMessages else parts.saved
@@ -197,6 +214,8 @@ class ChatViewModel(
             contextUsed = WorkingViewBuilder.estimate(base.toTurns(), snapshot.episodes, snapshot.facts, Budget(contextTokens), engine.estimator),
             contextTokens = contextTokens,
             compacting = compactingId != null && compactingId == s.chatId && !s.temporary,
+            libraries = libraries,
+            useLibrary = settings.useLibrary,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChatUiState())
 
@@ -288,7 +307,23 @@ class ChatViewModel(
             val options = ReplyOptions(thinking, samplingFor(ready.model.family, thinking))
             val chatId = owner.chatId.takeUnless { owner.temporary }
             val budget = Budget(ready.contextTokens)
-            var view = chatId?.let { ledger.view(it, history, prompt, budget, engine.estimator) }
+            val retrieval = if (settings.value.useLibrary && library.files.value.any { it.enabled && it.hasFullText }) {
+                streaming.update { it?.copy(message = it.message.copy(searching = true)) }
+                try {
+                    retriever.retrieve(prompt, budget.library, engine.estimator)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // A library that can't be read shouldn't stop the reply.
+                    null
+                } finally {
+                    streaming.update { it?.copy(message = it.message.copy(searching = false)) }
+                }
+            } else {
+                null
+            }
+            retrieval?.let { r -> streaming.update { it?.copy(message = it.message.copy(sources = r.sources)) } }
+            var view = chatId?.let { ledger.view(it, history, prompt, budget, engine.estimator, retrieval?.context) }
             if (chatId != null && view != null && view.droppedTurns > 0 && settings.value.autoCompact) {
                 // The chat no longer fits: summarize its older turns first rather than drop them.
                 compactingChatId.value = chatId
@@ -297,10 +332,10 @@ class ChatViewModel(
                 } finally {
                     compactingChatId.value = null
                 }
-                view = ledger.view(chatId, history, prompt, budget, engine.estimator)
+                view = ledger.view(chatId, history, prompt, budget, engine.estimator, retrieval?.context)
             }
             val request = if (view == null) {
-                engine.reply(history, prompt, options)
+                engine.reply(history, prompt, options.copy(promptContext = retrieval?.context))
             } else {
                 engine.reply(view.history, prompt, options.copy(systemInstruction = view.systemInstruction, promptContext = view.promptContext))
             }
@@ -376,11 +411,14 @@ class ChatViewModel(
         if (reply == null || reply.text.isBlank()) return
         val thought = reply.thought?.takeIf { it.isNotBlank() }
         if (!owner.temporary && owner.chatId != null) {
-            repository.addMessage(owner.chatId, "assistant", reply.text, reasoning = thought, model = reply.model, reasoningMs = reply.thoughtMillis)
+            repository.addMessage(
+                owner.chatId, "assistant", reply.text,
+                reasoning = thought, model = reply.model, reasoningMs = reply.thoughtMillis, sources = reply.sources,
+            )
         } else if (session.value.temporary && session.value.token == owner.token) {
             // Only while the user is still in the same temporary chat; otherwise it is gone.
             session.update {
-                it.copy(temporaryMessages = it.temporaryMessages + reply.copy(id = tempIds--, streaming = false, thought = thought))
+                it.copy(temporaryMessages = it.temporaryMessages + reply.copy(id = tempIds--, streaming = false, searching = false, thought = thought))
             }
         }
     }
@@ -443,6 +481,20 @@ class ChatViewModel(
     }
 
     fun setThinking(enabled: Boolean) = viewModelScope.launch { settingsRepository.setThinking(enabled) }
+    fun setUseLibrary(enabled: Boolean) = viewModelScope.launch { settingsRepository.setUseLibrary(enabled) }
+
+    /** Adds a ZIM file the user picked to the offline library, and turns library search on. */
+    fun addLibrary(uri: Uri) = viewModelScope.launch {
+        error.value = null
+        try {
+            library.add(uri)
+            settingsRepository.setUseLibrary(true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error.value = e.message ?: "Couldn't add the library."
+        }
+    }
 
     fun dismissError() {
         error.value = null
@@ -476,7 +528,12 @@ class ChatViewModel(
         val title: String?,
     )
 
-    private data class LedgerParts(val settings: Settings, val snapshot: LedgerSnapshot, val compactingChatId: Long?)
+    private data class LedgerParts(
+        val settings: Settings,
+        val snapshot: LedgerSnapshot,
+        val compactingChatId: Long?,
+        val libraries: List<ZimEntity>,
+    )
 
     private data class ModelParts(
         val engine: EngineState,
@@ -493,6 +550,7 @@ class ChatViewModel(
         createdAt = createdAt,
         thought = reasoning,
         thoughtMillis = reasoningMs,
+        sources = Source.decode(sources),
     )
 
     companion object {

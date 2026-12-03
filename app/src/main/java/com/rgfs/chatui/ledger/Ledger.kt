@@ -24,12 +24,20 @@ class Ledger(private val dao: LedgerDao) {
      * The working view for [prompt] in a saved chat whose earlier turns are [history] (turn 1
      * first, the prompt not included).
      */
-    suspend fun view(chatId: Long, history: List<Turn>, prompt: String, budget: Budget, estimator: TokenEstimator, now: Long = System.currentTimeMillis()): WorkingView {
+    suspend fun view(
+        chatId: Long,
+        history: List<Turn>,
+        prompt: String,
+        budget: Budget,
+        estimator: TokenEstimator,
+        extraContext: String? = null,
+        now: Long = System.currentTimeMillis(),
+    ): WorkingView {
         val episodes = dao.activeEpisodes(chatId)
         val facts = dao.activeFacts(chatId)
         val covered = episodes.filter { it.toTurn <= history.size }
         val recall = if (covered.isEmpty()) emptyList() else recall(chatId, prompt, covered, facts, now)
-        return WorkingViewBuilder.build(history, prompt, episodes, facts, recall, budget, estimator)
+        return WorkingViewBuilder.build(history, prompt, episodes, facts, recall, budget, estimator, extraContext)
     }
 
     suspend fun estimate(chatId: Long, history: List<Turn>, budget: Budget, estimator: TokenEstimator): Int =

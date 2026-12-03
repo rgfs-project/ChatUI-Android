@@ -28,6 +28,8 @@ import com.rgfs.chatui.llm.Backend
 import com.rgfs.chatui.ui.chat.ChatScreen
 import com.rgfs.chatui.ui.chat.ContextSheetContent
 import com.rgfs.chatui.data.EpisodeEntity
+import com.rgfs.chatui.data.Source
+import com.rgfs.chatui.data.ZimEntity
 import com.rgfs.chatui.data.FactEntity
 import com.rgfs.chatui.ledger.LedgerSnapshot
 import androidx.compose.ui.test.hasScrollAction
@@ -199,6 +201,29 @@ class ScreenshotTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_compacting.png")
     }
 
+    private val wikipedia = ZimEntity(id = 1, uri = "content://x", fileName = "wikipedia_en_all_maxi.zim", title = "Wikipedia", hasFullText = true, addedAt = 0)
+
+    // The library is on: its chip in the composer, sources under the reply.
+    @Test fun chat_library() {
+        val question = Message(1, Role.User, "Who built the first Roman aqueduct?", createdAt = 1_793_000_000_000)
+        val reply = Message(
+            2, Role.Assistant,
+            "The first Roman aqueduct, the Aqua Appia, was built in 312 BC by the censor Appius Claudius Caecus [1]. " +
+                "It ran about 16 km, almost entirely underground [1][2].",
+            model = "Gemma 4 E2B", createdAt = 1_793_000_010_000,
+            sources = listOf(Source(1, "Aqua_Appia", "Aqua Appia"), Source(1, "Roman_aqueduct", "Roman aqueduct")),
+        )
+        chat(false, ChatUiState(engine = ready, currentChatId = 1, messages = listOf(question, reply), libraries = listOf(wikipedia), useLibrary = true))
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_library.png")
+    }
+
+    @Test fun searchingLibrary() {
+        val question = Message(1, Role.User, "Who built the first Roman aqueduct?", createdAt = 1_793_000_000_000)
+        val reply = Message(2, Role.Assistant, "", streaming = true, searching = true, createdAt = 1_793_000_001_000)
+        chat(true, ChatUiState(engine = ready, currentChatId = 1, messages = listOf(question, reply), libraries = listOf(wikipedia), useLibrary = true))
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/searching_library.png")
+    }
+
     private object NoActions : ChatListActions {
         override fun onQueryChange(query: String) {}
         override fun onNewChat() {}
@@ -238,7 +263,7 @@ class TabletScreenshotTest {
         compose.onNodeWithText("Settings").performClick()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/settings.png")
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Kept word for word"))
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Add ZIM file"))
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/settings_long_chats.png")
     }

@@ -17,7 +17,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import android.net.Uri
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
+import com.rgfs.chatui.data.Source
+import com.rgfs.chatui.ui.library.ArticleScreen
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -42,15 +48,19 @@ import kotlinx.coroutines.launch
 
 private const val ROUTE_CHAT = "chat"
 private const val ROUTE_SETTINGS = "settings"
+private const val ROUTE_ARTICLE = "article/{zimId}?path={path}&title={title}"
+
+private fun articleRoute(zimId: Long, path: String, title: String) =
+    "article/$zimId?path=${Uri.encode(path)}&title=${Uri.encode(title)}"
 
 val AppViewModelFactory = viewModelFactory {
     initializer {
         val app = this[APPLICATION_KEY] as ChatApplication
-        ChatViewModel(app.chatRepository, app.llmEngine, app.modelStore, app.settingsRepository, app.ledger, app.compactor)
+        ChatViewModel(app.chatRepository, app.llmEngine, app.modelStore, app.settingsRepository, app.ledger, app.compactor, app.offlineLibrary)
     }
     initializer {
         val app = this[APPLICATION_KEY] as ChatApplication
-        SettingsViewModel(app.settingsRepository, app.chatRepository)
+        SettingsViewModel(app.settingsRepository, app.chatRepository, app.offlineLibrary)
     }
 }
 
@@ -58,15 +68,39 @@ val AppViewModelFactory = viewModelFactory {
 fun ChatApp() {
     val nav = rememberNavController()
     val chatViewModel: ChatViewModel = viewModel(factory = AppViewModelFactory)
+    val app = LocalContext.current.applicationContext as ChatApplication
+    val openArticle: (Long, String, String) -> Unit = { id, path, title -> nav.navigate(articleRoute(id, path, title)) }
     NavHost(navController = nav, startDestination = ROUTE_CHAT) {
         composable(ROUTE_CHAT) {
-            ChatRoute(chatViewModel, onOpenSettings = { nav.navigate(ROUTE_SETTINGS) { launchSingleTop = true } })
+            ChatRoute(
+                chatViewModel,
+                onOpenSettings = { nav.navigate(ROUTE_SETTINGS) { launchSingleTop = true } },
+                onOpenSource = { openArticle(it.zimId, it.path, it.title) },
+            )
         }
         composable(ROUTE_SETTINGS) {
             SettingsScreen(
                 viewModel = viewModel(factory = AppViewModelFactory),
                 onBack = { nav.popBackStack() },
                 onAllChatsDeleted = { chatViewModel.newChat() },
+                onOpenArticle = openArticle,
+            )
+        }
+        composable(
+            ROUTE_ARTICLE,
+            arguments = listOf(
+                navArgument("zimId") { type = NavType.LongType },
+                navArgument("path") { type = NavType.StringType; defaultValue = "" },
+                navArgument("title") { type = NavType.StringType; defaultValue = "" },
+            ),
+        ) { entry ->
+            val args = entry.arguments
+            ArticleScreen(
+                library = app.offlineLibrary,
+                zimId = args?.getLong("zimId") ?: 0,
+                path = args?.getString("path").orEmpty(),
+                title = args?.getString("title").orEmpty(),
+                onBack = { nav.popBackStack() },
             )
         }
     }
@@ -78,7 +112,7 @@ fun ChatApp() {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit) {
+private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit, onOpenSource: (Source) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val results by viewModel.searchResults.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<ChatListDialog?>(null) }
@@ -92,6 +126,9 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit) {
     // .litertlm files have no MIME type of their own, so the picker shows all files.
     val pickModel = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::importModel)
+    }
+    val pickLibrary = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { viewModel.addLibrary(it) }
     }
 
     val listActions = remember(viewModel, expanded) {
@@ -142,6 +179,9 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit) {
                 onSetThinking = { viewModel.setThinking(it) },
                 onDismissError = viewModel::dismissError,
                 onCompact = viewModel::compactNow,
+                onSetLibrary = { viewModel.setUseLibrary(it) },
+                onAddLibrary = { pickLibrary.launch(arrayOf("*/*")) },
+                onOpenSource = onOpenSource,
             )
         }
     }

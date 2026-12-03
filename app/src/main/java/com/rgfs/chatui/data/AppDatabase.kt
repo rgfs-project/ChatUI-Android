@@ -7,19 +7,22 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [FolderEntity::class, ChatEntity::class, MessageEntity::class, MessageFts::class, EpisodeEntity::class, FactEntity::class],
-    version = 3,
+    entities = [FolderEntity::class, ChatEntity::class, MessageEntity::class, MessageFts::class, EpisodeEntity::class, FactEntity::class, ZimEntity::class],
+    version = 4,
     exportSchema = true,
     autoMigrations = [
         // 2: messages.reasoningMs for "Thought for Ns".
         AutoMigration(from = 1, to = 2),
         // 3: episodes and facts for Ledger compaction.
         AutoMigration(from = 2, to = 3),
+        // 4: the offline library's ZIM files, and the sources a reply drew on.
+        AutoMigration(from = 3, to = 4),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun chatDao(): ChatDao
     abstract fun ledgerDao(): LedgerDao
+    abstract fun zimDao(): ZimDao
 
     companion object {
         fun create(context: Context): AppDatabase =

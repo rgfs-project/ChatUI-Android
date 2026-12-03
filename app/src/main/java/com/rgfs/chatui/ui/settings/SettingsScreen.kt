@@ -1,5 +1,22 @@
 package com.rgfs.chatui.ui.settings
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.CancellationException
+import java.text.NumberFormat
+import com.rgfs.chatui.ui.components.MenuAction
+import com.rgfs.chatui.ui.components.ActionMenu
+import com.rgfs.chatui.llm.ModelStore
+import com.rgfs.chatui.kiwix.OfflineLibrary
+import com.rgfs.chatui.data.ZimEntity
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.ListItemShapes
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.net.Uri
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.Column
@@ -56,9 +73,39 @@ import kotlinx.coroutines.launch
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     private val chatRepository: ChatRepository,
+    private val library: OfflineLibrary,
 ) : ViewModel() {
     val settings: StateFlow<Settings> =
         settingsRepository.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Settings())
+    val libraries: StateFlow<List<ZimEntity>> = library.files
+    val libraryAvailable: Boolean get() = library.available
+
+    /** A message about a library that couldn't be added, or null. */
+    val libraryError = MutableStateFlow<String?>(null)
+    val addingLibrary = MutableStateFlow(false)
+
+    fun addLibrary(uri: Uri) = viewModelScope.launch {
+        libraryError.value = null
+        addingLibrary.value = true
+        try {
+            library.add(uri)
+            settingsRepository.setUseLibrary(true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            libraryError.value = e.message ?: "Couldn't add the library."
+        } finally {
+            addingLibrary.value = false
+        }
+    }
+
+    fun removeLibrary(file: ZimEntity) = viewModelScope.launch { library.remove(file) }
+    fun setLibraryEnabled(file: ZimEntity, enabled: Boolean) = viewModelScope.launch { library.setEnabled(file, enabled) }
+
+    /** Opens a library at its main page. */
+    fun openLibrary(file: ZimEntity, open: (Long, String, String) -> Unit) = viewModelScope.launch {
+        library.mainPage(file.id)?.let { open(file.id, it, file.title) }
+    }
 
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settingsRepository.setThemeMode(mode) }
     fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { settingsRepository.setDynamicColor(enabled) }
@@ -75,8 +122,17 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
     onAllChatsDeleted: () -> Unit,
+    onOpenArticle: (Long, String, String) -> Unit = { _, _, _ -> },
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val libraries by viewModel.libraries.collectAsStateWithLifecycle()
+    val libraryError by viewModel.libraryError.collectAsStateWithLifecycle()
+    val addingLibrary by viewModel.addingLibrary.collectAsStateWithLifecycle()
+    var removing by remember { mutableStateOf<ZimEntity?>(null) }
+    // ZIM files have no registered MIME type, so the picker shows all files.
+    val pickLibrary = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(viewModel::addLibrary)
+    }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var confirmDeleteAll by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -205,6 +261,41 @@ fun SettingsScreen(
                 )
             }
 
+            section(R.string.settings_library)
+            val libraryCount = libraries.size + 1
+            libraries.forEachIndexed { i, file ->
+                item(key = "zim${file.id}") {
+                    LibraryItem(
+                        file = file,
+                        shapes = ListItemDefaults.segmentedShapes(index = i, count = libraryCount),
+                        onOpen = { viewModel.openLibrary(file, onOpenArticle) },
+                        onEnabledChange = { viewModel.setLibraryEnabled(file, it) },
+                        onRemove = { removing = file },
+                    )
+                }
+            }
+            item(key = "addZim") {
+                SegmentedListItem(
+                    onClick = { pickLibrary.launch(arrayOf("*/*")) },
+                    enabled = viewModel.libraryAvailable && !addingLibrary,
+                    shapes = ListItemDefaults.segmentedShapes(index = libraries.size, count = libraryCount),
+                    colors = segmentColors(),
+                    leadingContent = {
+                        if (addingLibrary) LoadingIndicator(Modifier.size(24.dp)) else Icon(painterResource(R.drawable.ic_add), contentDescription = null)
+                    },
+                    supportingContent = {
+                        val message = libraryError ?: when {
+                            !viewModel.libraryAvailable -> stringResource(R.string.library_unavailable)
+                            addingLibrary -> stringResource(R.string.adding_library)
+                            else -> stringResource(R.string.add_zim_summary)
+                        }
+                        Text(message, color = if (libraryError != null) MaterialTheme.colorScheme.error else Color.Unspecified)
+                    },
+                ) {
+                    Text(stringResource(R.string.add_zim))
+                }
+            }
+
             section(R.string.settings_chats)
             item(key = "deleteAll") {
                 SegmentedListItem(
@@ -235,6 +326,21 @@ fun SettingsScreen(
         }
     }
 
+    removing?.let { file ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text(stringResource(R.string.remove_library_title, file.title)) },
+            text = { Text(stringResource(R.string.remove_library_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.removeLibrary(file)
+                    removing = null
+                }) { Text(stringResource(R.string.remove)) }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
     if (confirmDeleteAll) {
         AlertDialog(
             onDismissRequest = { confirmDeleteAll = false },
@@ -255,6 +361,56 @@ fun SettingsScreen(
                 TextButton(onClick = { confirmDeleteAll = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
+    }
+}
+
+/** A ZIM file: title, size and article count; a switch for searching it; ⋮ to open or remove it. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LibraryItem(
+    file: ZimEntity,
+    shapes: ListItemShapes,
+    onOpen: () -> Unit,
+    onEnabledChange: (Boolean) -> Unit,
+    onRemove: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    SegmentedListItem(
+        checked = file.enabled && file.hasFullText,
+        onCheckedChange = onEnabledChange,
+        enabled = file.hasFullText,
+        shapes = shapes,
+        colors = segmentColors(),
+        leadingContent = { Icon(painterResource(R.drawable.ic_menu_book), contentDescription = null) },
+        supportingContent = {
+            Text(
+                if (file.hasFullText) {
+                    stringResource(R.string.zim_details, ModelStore.gigabytes(file.sizeBytes), NumberFormat.getIntegerInstance().format(file.articleCount))
+                } else {
+                    stringResource(R.string.zim_no_index)
+                },
+            )
+        },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(checked = file.enabled && file.hasFullText, onCheckedChange = null, enabled = file.hasFullText)
+                Box {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
+                    }
+                    ActionMenu(
+                        expanded = menu,
+                        onDismiss = { menu = false },
+                        groups = listOf(
+                            listOf(MenuAction(stringResource(R.string.open_library), R.drawable.ic_menu_book, onClick = onOpen)),
+                            listOf(MenuAction(stringResource(R.string.remove), R.drawable.ic_delete, destructive = true, onClick = onRemove)),
+                        ),
+                    )
+                }
+            }
+        },
+    ) {
+        Text(file.title)
     }
 }
 

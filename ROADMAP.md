@@ -2,7 +2,7 @@
 
 A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a commit that compiles. Items are ticked only once they are built and the app compiles. Items that also need testing on a real phone are marked 📱.
 
-**Status:** Step 4 done. Step 3's in-place edit and the on-phone checks remain.
+**Status:** Step 4 done; step 5's library, retrieval, sources and reader done (tools and memory next). Step 3's in-place edit and the on-phone checks remain.
 
 ## Planning
 - [x] Plan written ([PLAN.md](PLAN.md))
@@ -84,16 +84,18 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [ ] 📱 Check on the test phone: summary quality from Gemma 4 E2B, how long compaction takes
 
 ## Step 5: Kiwix, tools and memory
-- [ ] libkiwix integration; add `.zim` files with the file picker
-- [ ] Library manager: list, remove, file sizes
-- [ ] Automatic retrieval: search ZIM files and pass the best passages before the model answers
+- [x] libkiwix integration (`org.kiwix:libkiwix` 2.7.0 from Maven Central, no NDK build); add `.zim` files with the file picker. Files stay where they are: the app keeps a read permission and opens them by file descriptor, so a 100 GB Wikipedia needs no copy
+- [x] Library manager in Settings: each file with its size and article count, a switch for searching it, Open (main page) and Remove; files without a search index are shown but can't be searched
+- [x] Automatic retrieval: the message's keywords searched across the enabled files, and the best-matching paragraphs of the top articles quoted before the message with numbered sources (30% of the context window at most)
 - [ ] `kiwix_search` and `kiwix_read` tools, with repair of malformed tool calls
-- [ ] 📚 Source chips on answers
-- [ ] Offline article reader
-- [ ] Kiwix toggle in the input bar
+- [x] 📚 Source chips under answers ("[1] Aqua Appia"), saved with the reply (database version 4)
+- [x] Offline article reader: a WebView served entirely from the ZIM file (pages, images, styles, links between articles); nothing else loads
+- [x] Library toggle: "Search offline library" in the + menu, shown as a Library chip in the composer while on (two chips move to a row under the text); "Add an offline library" in the same menu before there is one
 - [ ] Other tools: search earlier chats, time, calculator, create file
 - [ ] Tool calls shown as chips
 - [ ] Memory: suggestions as chips the user saves; Memory screen in Settings
+- [x] Tests: HTML to text, source encoding, retrieval (passage choice, numbering, budget, no match) against a fake library, view model (passages reach the model, sources saved, library off searches nothing)
+- [ ] 📱 Check on the test phone: add a Wikipedia ZIM, search speed, answer quality with sources, the reader
 
 ## Step 6: Rich replies
 - [ ] Own Markdown renderer (headings, lists, bold/italic, links, tables, quotes)

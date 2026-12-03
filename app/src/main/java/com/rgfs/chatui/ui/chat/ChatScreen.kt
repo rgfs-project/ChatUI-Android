@@ -47,6 +47,13 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import com.rgfs.chatui.ui.components.MenuAction
+import com.rgfs.chatui.ui.components.ActionMenu
+import com.rgfs.chatui.data.Source
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.AssistChip
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -123,6 +130,9 @@ fun ChatScreen(
     onSetThinking: (Boolean) -> Unit = {},
     onDismissError: () -> Unit = {},
     onCompact: () -> Unit = {},
+    onSetLibrary: (Boolean) -> Unit = {},
+    onAddLibrary: () -> Unit = {},
+    onOpenSource: (Source) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     var showContext by remember { mutableStateOf(false) }
@@ -227,6 +237,7 @@ fun ChatScreen(
                                             message,
                                             canRegenerate = i == state.messages.lastIndex && !state.isGenerating,
                                             onRegenerate = onRegenerate,
+                                            onOpenSource = onOpenSource,
                                         )
                                     }
                                 }
@@ -271,6 +282,9 @@ fun ChatScreen(
                     canSend = state.canSend,
                     thinking = if (state.supportsThinking) state.thinking else null,
                     onSetThinking = onSetThinking,
+                    library = if (state.hasLibrary) state.useLibrary else null,
+                    onSetLibrary = onSetLibrary,
+                    onAddLibrary = onAddLibrary,
                     onSend = onSend,
                     onStop = onStop,
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).widthIn(max = MaxContentWidth),
@@ -512,7 +526,7 @@ private fun UserMessage(message: Message) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AssistantMessage(message: Message, canRegenerate: Boolean, onRegenerate: () -> Unit) {
+private fun AssistantMessage(message: Message, canRegenerate: Boolean, onRegenerate: () -> Unit, onOpenSource: (Source) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         if (message.thought != null) ThoughtSection(message)
         AnimatedContent(
@@ -524,7 +538,7 @@ private fun AssistantMessage(message: Message, canRegenerate: Boolean, onRegener
                     LoadingIndicator(Modifier.size(40.dp))
                     Spacer(Modifier.size(8.dp))
                     Text(
-                        stringResource(R.string.thinking),
+                        stringResource(if (message.searching) R.string.searching_library else R.string.thinking),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -534,11 +548,39 @@ private fun AssistantMessage(message: Message, canRegenerate: Boolean, onRegener
                     if (message.text.isNotEmpty()) {
                         Text(message.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth())
                     }
+                    if (message.sources.isNotEmpty() && message.text.isNotEmpty()) {
+                        SourceChips(message.sources, onOpenSource)
+                    }
                     if (!message.streaming) {
                         ReplyActions(message, canRegenerate, onRegenerate)
                     }
                 }
             }
+        }
+    }
+}
+
+/** The library articles a reply was given, numbered as the reply cites them. Tap to read one. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SourceChips(sources: List<Source>, onOpen: (Source) -> Unit) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        sources.forEachIndexed { i, source ->
+            AssistChip(
+                onClick = { onOpen(source) },
+                label = {
+                    Text(
+                        stringResource(R.string.source_label, i + 1, source.title),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_menu_book), contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+                modifier = Modifier.widthIn(max = 280.dp),
+            )
         }
     }
 }
@@ -609,10 +651,15 @@ private fun InputBar(
     /** The Think toggle's state, or null when the model can't reason. */
     thinking: Boolean?,
     onSetThinking: (Boolean) -> Unit,
+    /** Searching the offline library: on, off, or null when there's no library. */
+    library: Boolean?,
+    onSetLibrary: (Boolean) -> Unit,
+    onAddLibrary: () -> Unit,
     onSend: (String) -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
     val text = rememberTextFieldState()
     val haptics = LocalHapticFeedback.current
     val hasText = text.text.isNotBlank()
@@ -621,8 +668,10 @@ private fun InputBar(
     // Attach sits in its own circle beside the pill, so the pill holds only what you type and the send button.
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
         // A medium (56dp) tonal icon button, as tall as the empty input pill.
+        Box {
         FilledTonalIconButton(
-            onClick = { /* The attach menu (camera, photos, files, Kiwix, thinking) arrives in steps 5 and 7. */ },
+            // Tools now; camera, photos and files join it in step 7.
+            onClick = { menuOpen = true },
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -631,29 +680,40 @@ private fun InputBar(
         ) {
             Icon(painterResource(R.drawable.ic_add), attachLabel)
         }
+        ActionMenu(
+            expanded = menuOpen,
+            onDismiss = { menuOpen = false },
+            groups = listOf(
+                listOf(
+                    if (library != null) {
+                        MenuAction(stringResource(R.string.search_offline_library), R.drawable.ic_menu_book, checked = library) { onSetLibrary(!library) }
+                    } else {
+                        MenuAction(stringResource(R.string.add_offline_library), R.drawable.ic_menu_book, onClick = onAddLibrary)
+                    },
+                ),
+            ),
+        )
+        }
         Spacer(Modifier.size(8.dp))
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.weight(1f),
         ) {
-        Row(
-            Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            TextField(
-                state = text,
-                modifier = Modifier.weight(1f),
-                placeholder = { Text(stringResource(R.string.input_hint)) },
-                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-                textStyle = MaterialTheme.typography.bodyLarge,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-            )
+        // Two tool chips don't fit beside the text on a phone: they move to a row under it.
+        val stacked = (if (library == true) 1 else 0) + (if (thinking != null) 1 else 0) >= 2
+        val chips: @Composable () -> Unit = {
+            if (library == true) {
+                // A tool picked from the + menu shows here while it's on; tap to turn it off.
+                FilterChip(
+                    selected = true,
+                    onClick = { onSetLibrary(false) },
+                    label = { Text(stringResource(R.string.library)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_menu_book), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+                    border = null,
+                    modifier = Modifier.padding(bottom = 8.dp, end = 4.dp),
+                )
+            }
             if (thinking != null) {
                 // Think: a filter chip, the M3 toggle with a label, so its state reads without color.
                 FilterChip(
@@ -666,6 +726,8 @@ private fun InputBar(
                     modifier = Modifier.padding(bottom = 8.dp, end = 4.dp),
                 )
             }
+        }
+        val trailing: @Composable () -> Unit = {
             Box(Modifier.padding(bottom = 4.dp, end = 4.dp)) {
                 AnimatedContent(
                     targetState = when {
@@ -696,6 +758,36 @@ private fun InputBar(
                     }
                 }
             }
+        }
+        Column {
+        Row(
+            Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            TextField(
+                state = text,
+                modifier = Modifier.weight(1f),
+                placeholder = { Text(stringResource(R.string.input_hint)) },
+                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+                textStyle = MaterialTheme.typography.bodyLarge,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
+            )
+            if (!stacked) {
+                chips()
+                trailing()
+            }
+        }
+        if (stacked) {
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) { chips() }
+                trailing()
+            }
+        }
         }
     }
 }

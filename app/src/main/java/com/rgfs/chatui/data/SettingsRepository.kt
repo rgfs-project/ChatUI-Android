@@ -26,6 +26,8 @@ data class Settings(
     val autoCompact: Boolean = true,
     /** Exchanges (a message and its reply) always kept word for word. */
     val recentExchanges: Int = 3,
+    /** Search the offline library before answering. */
+    val useLibrary: Boolean = true,
 ) {
     companion object {
         val CONTEXT_SIZES = listOf(4096, 8192, 16384, 32768)
@@ -45,6 +47,7 @@ class SettingsRepository(private val context: Context) {
         val contextTokens = intPreferencesKey("context_tokens")
         val autoCompact = booleanPreferencesKey("auto_compact")
         val recentExchanges = intPreferencesKey("recent_exchanges")
+        val useLibrary = booleanPreferencesKey("use_library")
     }
 
     val settings: Flow<Settings> = context.dataStore.data.map { prefs ->
@@ -57,6 +60,7 @@ class SettingsRepository(private val context: Context) {
             contextTokens = prefs[Keys.contextTokens]?.takeIf { it in Settings.CONTEXT_SIZES } ?: 4096,
             autoCompact = prefs[Keys.autoCompact] ?: true,
             recentExchanges = prefs[Keys.recentExchanges]?.takeIf { it in Settings.RECENT_EXCHANGES } ?: 3,
+            useLibrary = prefs[Keys.useLibrary] ?: true,
         )
     }
 
@@ -68,4 +72,5 @@ class SettingsRepository(private val context: Context) {
     suspend fun setContextTokens(tokens: Int) = context.dataStore.edit { it[Keys.contextTokens] = tokens }
     suspend fun setAutoCompact(enabled: Boolean) = context.dataStore.edit { it[Keys.autoCompact] = enabled }
     suspend fun setRecentExchanges(count: Int) = context.dataStore.edit { it[Keys.recentExchanges] = count }
+    suspend fun setUseLibrary(enabled: Boolean) = context.dataStore.edit { it[Keys.useLibrary] = enabled }
 }

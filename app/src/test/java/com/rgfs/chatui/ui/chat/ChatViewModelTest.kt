@@ -22,6 +22,7 @@ import com.rgfs.chatui.llm.Sampling
 import com.rgfs.chatui.llm.TokenEstimator
 import com.rgfs.chatui.ledger.Compactor
 import com.rgfs.chatui.ledger.Ledger
+import com.rgfs.chatui.kiwix.FakeLibrary
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -82,6 +83,7 @@ class ChatViewModelTest {
     private lateinit var engine: FakeEngine
     private lateinit var vm: ChatViewModel
     private lateinit var collector: Job
+    private lateinit var library: FakeLibrary
     private val scope = CoroutineScope(Dispatchers.Default)
 
     @Before
@@ -91,9 +93,14 @@ class ChatViewModelTest {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         repo = ChatRepository(db.chatDao())
         engine = FakeEngine()
+        library = FakeLibrary(
+            mapOf("Aqua_Appia" to "<p>The Aqua Appia was the first Roman aqueduct, built in 312 BC by Appius Claudius Caecus.</p>"),
+        )
+        // Off unless a test turns it on; the settings file outlives a test.
+        runBlocking { SettingsRepository(context).setUseLibrary(false) }
         vm = ChatViewModel(
             repo, engine, ModelStore(context), SettingsRepository(context),
-            Ledger(db.ledgerDao()), Compactor(db.ledgerDao(), engine),
+            Ledger(db.ledgerDao()), Compactor(db.ledgerDao(), engine), library,
         )
         // Keep the state flow running, as the screen does.
         collector = scope.launch { vm.state.collect {} }
@@ -217,5 +224,31 @@ class ChatViewModelTest {
         assertEquals(6, history.size)
         assertTrue(options.systemInstruction!!.contains("The user asked about aqueducts"))
         assertTrue(options.promptContext!!.contains("Tell me about Roman aqueducts."))
+    }
+
+    @Test
+    fun library_passagesReachTheModel_andTheSourcesAreSaved() {
+        waitFor { it.canSend }
+        vm.setUseLibrary(true)
+        waitFor { it.useLibrary && it.hasLibrary }
+        vm.send("Who built the first Roman aqueduct?")
+        val chatId = waitFor { it.currentChatId != null }.currentChatId!!
+        val saved = savedMessages(chatId, 2)
+
+        val options = engine.calls.single().third
+        assertTrue(options.promptContext!!.contains("[1] Aqua Appia"))
+        assertTrue(options.promptContext!!.contains("Appius Claudius Caecus"))
+        assertEquals("1\tAqua_Appia\tAqua Appia", saved[1].sources)
+        assertEquals("Aqua Appia", waitFor { it.messages.size == 2 && !it.isGenerating }.messages[1].sources.single().title)
+    }
+
+    @Test
+    fun library_off_searchesNothing() {
+        waitFor { it.canSend }
+        vm.send("Who built the first Roman aqueduct?")
+        val chatId = waitFor { it.currentChatId != null }.currentChatId!!
+        savedMessages(chatId, 2)
+        assertTrue(library.queries.isEmpty())
+        assertEquals(null, engine.calls.single().third.promptContext)
     }
 }

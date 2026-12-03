@@ -21,12 +21,14 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        // LiteRT-LM ships only these two; libkiwix's 32-bit builds would only add size.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
     compileOptions {
@@ -59,6 +61,8 @@ dependencies {
     implementation(libs.datastore.preferences)
     // On-device inference (LiteRT-LM): GPU with CPU fallback, streaming, thinking channels.
     implementation(libs.litertlm.android)
+    // Offline libraries: ZIM files (Wikipedia and others) with full-text search.
+    implementation(libs.libkiwix)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)

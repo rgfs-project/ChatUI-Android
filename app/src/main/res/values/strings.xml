@@ -121,4 +121,25 @@
     <string name="auto_summarize_summary">Summarize older messages in the background when a chat nears the limit.</string>
     <string name="recent_kept">Kept word for word</string>
     <string name="recent_kept_value">Last %1$d exchanges</string>
+    <!-- Offline library -->
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="library">Library</string>
+    <string name="search_offline_library">Search offline library</string>
+    <string name="add_offline_library">Add an offline library</string>
+    <string name="searching_library">Searching the offline library…</string>
+    <string name="source_label">[%1$d] %2$s</string>
+    <string name="sources">Sources</string>
+    <string name="settings_library">Offline library</string>
+    <string name="add_zim">Add ZIM file</string>
+    <string name="add_zim_summary">Wikipedia and other libraries from Kiwix. The file stays where it is.</string>
+    <string name="zim_details">%1$s · %2$s articles</string>
+    <string name="zim_no_index">No search index: this file can be read but not searched.</string>
+    <string name="remove">Remove</string>
+    <string name="remove_library_title">Remove “%1$s”?</string>
+    <string name="remove_library_body">The app stops using it. The file itself isn\'t deleted.</string>
+    <string name="library_unavailable">Offline libraries aren\'t supported on this phone.</string>
+    <string name="open_library">Open</string>
+    <string name="article_missing">This article isn\'t in the library anymore.</string>
+    <string name="adding_library">Adding library…</string>
 </resources>

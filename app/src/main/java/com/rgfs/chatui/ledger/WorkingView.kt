@@ -23,6 +23,8 @@ data class Budget(val contextTokens: Int, val replyReserve: Int = LlmEngine.REPL
     val facts: Int get() = available * 10 / 100
     val ledger: Int get() = available * 25 / 100
     val recall: Int get() = available * 15 / 100
+    /** Passages from the offline library. */
+    val library: Int get() = available * 30 / 100
 }
 
 /** What the model is given for one reply. */
@@ -56,6 +58,8 @@ object WorkingViewBuilder {
         recall: List<LedgerTurn>,
         budget: Budget,
         estimator: TokenEstimator,
+        /** Context for this message only, such as library passages; it goes before recalled turns. */
+        extraContext: String? = null,
     ): WorkingView {
         // Summaries of turns that no longer exist (the chat was cut short) are ignored.
         val valid = episodes.filter { it.toTurn <= history.size }.sortedBy { it.fromTurn }
@@ -78,10 +82,11 @@ object WorkingViewBuilder {
         }.ifEmpty { null }
 
         val quoted = recall.filter { it.number <= coveredUpTo }.sortedBy { it.number }
-        val context = quoteThatFits(quoted, budget.recall, estimator)
+        val quote = quoteThatFits(quoted, budget.recall, estimator)
+        val contextText = listOfNotNull(extraContext?.takeIf { it.isNotBlank() }, quote?.text).joinToString("\n\n").ifEmpty { null }
 
         val systemTokens = estimator.estimate(system.orEmpty())
-        val contextTokens = estimator.estimate(context?.text.orEmpty())
+        val contextTokens = estimator.estimate(contextText.orEmpty())
         val recent = history.drop(coveredUpTo)
         val trimmed = ContextTrimmer.trim(
             recent, prompt,
@@ -94,10 +99,10 @@ object WorkingViewBuilder {
         return WorkingView(
             systemInstruction = system,
             history = trimmed.history,
-            promptContext = context?.text,
+            promptContext = contextText,
             coveredUpTo = coveredUpTo,
             estimatedTokens = total,
-            recalledTurns = context?.turns.orEmpty(),
+            recalledTurns = quote?.turns.orEmpty(),
             droppedTurns = trimmed.droppedTurns,
         )
     }
