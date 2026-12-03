@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -98,6 +99,10 @@ int64_t now_us() {
     return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+// llama.cpp's last error message, so a failed load can say why instead of just failing.
+std::mutex g_error_mutex;
+std::string g_last_error;
+
 }  // namespace
 
 extern "C" {
@@ -105,7 +110,15 @@ extern "C" {
 JNIEXPORT void JNICALL
 Java_com_rgfs_chatui_llm_llama_LlamaNative_init(JNIEnv * env, jobject, jstring native_lib_dir) {
     llama_log_set([](enum ggml_log_level level, const char * text, void *) {
-        if (level >= GGML_LOG_LEVEL_ERROR) LOGE("%s", text);
+        if (level >= GGML_LOG_LEVEL_ERROR) {
+            LOGE("%s", text);
+            std::string line(text);
+            while (!line.empty() && (line.back() == '\n' || line.back() == ' ')) line.pop_back();
+            if (!line.empty()) {
+                std::lock_guard<std::mutex> lock(g_error_mutex);
+                g_last_error = line;
+            }
+        }
     }, nullptr);
     const char * dir = env->GetStringUTFChars(native_lib_dir, nullptr);
     ggml_backend_load_all_from_path(dir);
@@ -113,9 +126,19 @@ Java_com_rgfs_chatui_llm_llama_LlamaNative_init(JNIEnv * env, jobject, jstring n
     llama_backend_init();
 }
 
+JNIEXPORT jstring JNICALL
+Java_com_rgfs_chatui_llm_llama_LlamaNative_lastError(JNIEnv * env, jobject) {
+    std::lock_guard<std::mutex> lock(g_error_mutex);
+    return g_last_error.empty() ? nullptr : env->NewStringUTF(g_last_error.c_str());
+}
+
 JNIEXPORT jlong JNICALL
 Java_com_rgfs_chatui_llm_llama_LlamaNative_load(JNIEnv * env, jobject, jbyteArray path, jint n_ctx, jint n_threads) {
     const std::string model_path = bytes_to_string(env, path);
+    {
+        std::lock_guard<std::mutex> lock(g_error_mutex);
+        g_last_error.clear();
+    }
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = 0;
     llama_model * model = llama_model_load_from_file(model_path.c_str(), model_params);

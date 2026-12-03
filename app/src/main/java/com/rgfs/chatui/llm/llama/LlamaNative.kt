@@ -26,6 +26,9 @@ internal object LlamaNative {
 
     external fun init(nativeLibraryDir: String)
     external fun load(path: ByteArray, contextTokens: Int, threads: Int): Long
+
+    /** llama.cpp's last error message since the last load, or null. */
+    external fun lastError(): String?
     external fun free(handle: Long)
     external fun contextSize(handle: Long): Int
     external fun used(handle: Long): Int

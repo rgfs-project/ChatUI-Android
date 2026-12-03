@@ -69,7 +69,7 @@ internal fun LazyListScope.group(key: String, title: Int?, rows: @Composable Col
                     stringResource(title),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 12.dp),
+                    modifier = Modifier.padding(top = 24.dp, bottom = 12.dp),
                 )
             } else {
                 Box(Modifier.padding(top = 16.dp))

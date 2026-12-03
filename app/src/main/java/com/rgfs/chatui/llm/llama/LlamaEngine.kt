@@ -67,9 +67,18 @@ class LlamaEngine(private val nativeLibraryDir: String) : LlmEngine {
             _state.value = EngineState.Failed(model, "GGUF models need an arm64 phone; this build of the app has no llama.cpp for this processor.")
             return@withContext
         }
+        loadProblem(File(model.path).length(), memory())?.let {
+            _state.value = EngineState.Failed(model, it)
+            return@withContext
+        }
         val loaded = LlamaNative.load(model.path.toByteArray(), contextTokens, threads())
         if (loaded == 0L) {
-            _state.value = EngineState.Failed(model, "llama.cpp couldn't load this file. It may not be a GGUF model, use an architecture this version doesn't know, or need more memory than is free.")
+            val reason = LlamaNative.lastError()
+            _state.value = EngineState.Failed(
+                model,
+                if (reason != null) "llama.cpp couldn't load this file: $reason" else
+                    "llama.cpp couldn't load this file. It may use an architecture this version doesn't know, or need more memory than is free.",
+            )
             return@withContext
         }
         handle = loaded
@@ -212,3 +221,20 @@ internal fun isGguf(file: File): Boolean = runCatching {
         magic && version in 2..3
     }
 }.getOrDefault(false)
+
+/** The phone's total memory in bytes, from /proc/meminfo, or null if it can't be read. */
+internal fun memory(): Long? = runCatching {
+    File("/proc/meminfo").useLines { lines ->
+        lines.firstOrNull { it.startsWith("MemTotal:") }?.split(Regex("\\s+"))?.getOrNull(1)?.toLong()?.times(1024)
+    }
+}.getOrNull()
+
+/**
+ * Why a model of this size won't fit, or null if it might. The weights alone must leave room for
+ * Android, the app and the conversation, so a file over three quarters of the phone's memory can't run.
+ */
+internal fun loadProblem(fileBytes: Long, totalMemory: Long?): String? {
+    if (totalMemory == null || totalMemory <= 0 || fileBytes <= totalMemory * 3 / 4) return null
+    return "This model needs about %.1f GB of memory and this phone has %.1f GB. Pick a smaller model or a smaller quantization."
+        .format(fileBytes / 1e9, totalMemory / 1e9)
+}
