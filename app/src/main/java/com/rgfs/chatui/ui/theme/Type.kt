@@ -9,6 +9,7 @@ import com.rgfs.chatui.R
 val GoogleSansFlex = FontFamily(
     Font(R.font.google_sans_flex_regular, FontWeight.Normal),
     Font(R.font.google_sans_flex_medium, FontWeight.Medium),
+    Font(R.font.google_sans_flex_medium, FontWeight.SemiBold),
     Font(R.font.google_sans_flex_bold, FontWeight.Bold),
 )
 

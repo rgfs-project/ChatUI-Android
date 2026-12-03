@@ -1,5 +1,6 @@
 package com.rgfs.chatui.ui.chat
 
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.InputChipDefaults
@@ -210,25 +211,31 @@ fun ChatScreen(
                                 checked = state.temporary,
                                 onCheckedChange = onSetTemporary,
                                 colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
-                                    containerColor = Color.Transparent,
-                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    checkedContainerColor = MaterialTheme.colorScheme.inverseSurface,
+                                    checkedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
                                 ),
+                                modifier = Modifier.padding(end = 8.dp),
                             ) {
                                 Icon(painterResource(R.drawable.ic_history_toggle_off), label)
                             }
                             }
                         } else {
-                            ContextMeterButton(state) { showContext = true }
-                        }
-                        if (state.messages.isNotEmpty() && showNewChatButton) {
-                            FilledTonalIconButton(
-                                onClick = onNewChat,
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                            // The context meter and New chat share one pill, as in most chat apps.
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier.padding(end = 8.dp),
                             ) {
-                                Icon(painterResource(R.drawable.ic_edit_square), stringResource(R.string.new_chat))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    ContextMeterButton(state) { showContext = true }
+                                    if (showNewChatButton) {
+                                        IconButton(onClick = onNewChat) {
+                                            Icon(painterResource(R.drawable.ic_edit_square), stringResource(R.string.new_chat))
+                                        }
+                                    }
+                                }
                             }
                         }
                     },
@@ -482,6 +489,13 @@ private fun EmptyState(state: ChatUiState, onAddModel: () -> Unit, modifier: Mod
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // The app's mark above the greeting; its bubble fills about half of the 108dp canvas.
+        Icon(
+            painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(112.dp),
+        )
         Text(
             stringResource(title),
             style = MaterialTheme.typography.headlineSmallEmphasized,
@@ -760,13 +774,12 @@ private fun InputBar(
                 }
             }
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.Bottom,
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                // Everything on one centre line: +, the text, the mic and Send.
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box {
-                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.padding(bottom = 4.dp).size(SendSize)) {
-                        Icon(painterResource(R.drawable.ic_add), attachLabel)
-                    }
+                    RoundIcon(R.drawable.ic_add, attachLabel) { menuOpen = true }
                     if (menuOpen) {
                         AttachSheet(
                             supportsImages = supportsImages,
@@ -790,7 +803,7 @@ private fun InputBar(
                     placeholder = { Text(stringResource(R.string.input_hint), maxLines = 1) },
                     lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                     textStyle = MaterialTheme.typography.bodyLarge,
-                    contentPadding = TextFieldDefaults.contentPaddingWithoutLabel(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+                    contentPadding = TextFieldDefaults.contentPaddingWithoutLabel(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 16.dp),
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.Transparent,
                         unfocusedContainerColor = Color.Transparent,
@@ -799,11 +812,10 @@ private fun InputBar(
                     ),
                 )
                 if (!isGenerating) {
-                    IconButton(onClick = startVoice, modifier = Modifier.padding(bottom = 4.dp).size(SendSize)) {
-                        Icon(painterResource(R.drawable.ic_mic), stringResource(R.string.voice_input))
-                    }
+                    RoundIcon(R.drawable.ic_mic, stringResource(R.string.voice_input), onClick = startVoice)
+                    Spacer(Modifier.width(8.dp))
                 }
-                AnimatedContent(targetState = isGenerating, label = "send", modifier = Modifier.padding(bottom = 4.dp)) { generating ->
+                AnimatedContent(targetState = isGenerating, label = "send") { generating ->
                     if (generating) {
                         FilledIconButton(onClick = onStop, modifier = Modifier.size(SendSize)) {
                             Icon(painterResource(R.drawable.ic_stop), stringResource(R.string.stop))
@@ -829,6 +841,18 @@ private fun InputBar(
     }
 }
 
+/** A grey round button in the composer, the size of Send. */
+@Composable
+private fun RoundIcon(icon: Int, label: String, onClick: () -> Unit) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = Modifier.size(SendSize),
+    ) {
+        Icon(painterResource(icon), label)
+    }
+}
+
 /** A tool that's on, such as Web: tap it to turn it off. */
 @Composable
 private fun ToolChip(label: Int, icon: Int, onClick: () -> Unit) {
@@ -845,4 +869,4 @@ private fun ToolChip(label: Int, icon: Int, onClick: () -> Unit) {
 }
 
 /** The filled Send and Stop button: a large circle, the composer's main action. */
-private val SendSize = 48.dp
+private val SendSize = 44.dp

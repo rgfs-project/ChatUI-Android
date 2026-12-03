@@ -69,7 +69,7 @@ fun ContextMeterButton(state: ChatUiState, onClick: () -> Unit) {
                     modifier = Modifier.size(20.dp),
                     strokeWidth = 2.5.dp,
                     color = if (state.contextFraction >= 0.75f) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
                     gapSize = 2.dp,
                 )
             }
