@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -55,6 +56,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -103,8 +107,17 @@ fun ChatScreen(
     val lastText = state.messages.lastOrNull()?.text
     LaunchedEffect(state.messages.size, lastText) {
         if (state.messages.isNotEmpty() && (atBottom || state.messages.last().text.isEmpty())) {
-            listState.animateScrollToItem(state.messages.lastIndex, Int.MAX_VALUE / 2)
+            listState.scrollToEnd(animate = true)
         }
+    }
+
+    // The composer floats over the list. Its height (keyboard, navigation bar and up to six lines of
+    // text included) becomes the list's bottom padding, so it never covers the last message.
+    val density = LocalDensity.current
+    var composerHeight by remember { mutableIntStateOf(0) }
+    LaunchedEffect(composerHeight) {
+        val info = listState.layoutInfo
+        if (info.visibleItemsInfo.lastOrNull()?.index == info.totalItemsCount - 1) listState.scrollToEnd(animate = false)
     }
 
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
@@ -149,8 +162,12 @@ fun ChatScreen(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                        // Room at the bottom so the last message can scroll above the floating input bar.
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 140.dp),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 8.dp,
+                            bottom = with(density) { composerHeight.toDp() } + 16.dp,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -179,27 +196,30 @@ fun ChatScreen(
                 }
             }
 
+            // Jump back to the newest message, just above the composer.
+            AnimatedVisibility(
+                visible = !atBottom && state.messages.isNotEmpty(),
+                enter = fadeIn() + scaleIn(),
+                exit = fadeOut() + scaleOut(),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = with(density) { composerHeight.toDp() } + 8.dp),
+            ) {
+                SmallFloatingActionButton(
+                    onClick = { scope.launch { listState.scrollToEnd(animate = true) } },
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Icon(painterResource(R.drawable.ic_arrow_downward), stringResource(R.string.scroll_to_bottom))
+                }
+            }
+
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .onSizeChanged { composerHeight = it.height }
                     .navigationBarsPadding()
                     .imePadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                AnimatedVisibility(
-                    visible = !atBottom && state.messages.isNotEmpty(),
-                    enter = fadeIn() + scaleIn(),
-                    exit = fadeOut() + scaleOut(),
-                ) {
-                    SmallFloatingActionButton(
-                        onClick = { scope.launch { listState.animateScrollToItem(state.messages.lastIndex, Int.MAX_VALUE / 2) } },
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    ) {
-                        Icon(painterResource(R.drawable.ic_arrow_downward), stringResource(R.string.scroll_to_bottom))
-                    }
-                }
                 InputBar(
                     isGenerating = state.isGenerating,
                     onSend = onSend,
@@ -217,6 +237,13 @@ fun ChatScreen(
         }
       }
     }
+}
+
+/** Scrolls to the end of the last item: timestamps and notices are list items too, so this is not the last message's index. */
+private suspend fun LazyListState.scrollToEnd(animate: Boolean) {
+    val last = layoutInfo.totalItemsCount - 1
+    if (last < 0) return
+    if (animate) animateScrollToItem(last, Int.MAX_VALUE / 2) else scrollToItem(last, Int.MAX_VALUE / 2)
 }
 
 /** A new timestamp is shown above a message written this long after the one before it. */

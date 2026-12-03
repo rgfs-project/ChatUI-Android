@@ -145,6 +145,12 @@ class TabletScreenshotTest {
     fun tablet_and_settings() {
         val repo = (RuntimeEnvironment.getApplication() as ChatApplication).chatRepository
         runBlocking {
+            // The full sidebar hierarchy: a pinned chat, a folder with a chat, then today's chats.
+            val pinned = repo.createChat("Canon ED lenses")
+            repo.setPinned(pinned, true)
+            val folder = repo.createFolder("Cooking")
+            repo.moveToFolder(repo.createChat("Convert 350°F to Celsius"), folder)
+            repo.createChat("Packing list for a weekend hike")
             val id = repo.createChat("Roman aqueducts")
             repo.addMessage(id, "user", "Who built the first Roman aqueduct?")
             repo.addMessage(id, "assistant", "The Aqua Appia, built in 312 BC under Appius Claudius Caecus.", model = "Gemma 4 E2B")
