@@ -26,6 +26,12 @@ import com.rgfs.chatui.llm.LocalModel
 import com.rgfs.chatui.llm.EngineState
 import com.rgfs.chatui.llm.Backend
 import com.rgfs.chatui.ui.chat.ChatScreen
+import com.rgfs.chatui.ui.chat.ContextSheetContent
+import com.rgfs.chatui.data.EpisodeEntity
+import com.rgfs.chatui.data.FactEntity
+import com.rgfs.chatui.ledger.LedgerSnapshot
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performScrollToNode
 import com.rgfs.chatui.ui.chat.ChatUiState
 import com.rgfs.chatui.ui.chat.Message
 import com.rgfs.chatui.ui.chat.Role
@@ -154,6 +160,45 @@ class ScreenshotTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_font200.png")
     }
 
+    // A long chat: older turns summarized, the meter near the threshold.
+    private val summarized = conversation.copy(
+        ledger = LedgerSnapshot(
+            episodes = listOf(
+                EpisodeEntity(
+                    id = 1, chatId = 1, fromTurn = 1, toTurn = 2, fromMessageId = 1, toMessageId = 2, startedAt = 1_793_000_000_000,
+                    summary = "- Asked what a Canon ED lens costs [t1]\n- ED is the FD-era name for UD glass; used FD lenses sell for a few hundred dollars [t2]",
+                    createdAt = 0,
+                ),
+                EpisodeEntity(
+                    id = 2, chatId = 1, fromTurn = 3, toTurn = 8, fromMessageId = 3, toMessageId = 8, startedAt = 1_793_000_000_000,
+                    summary = "- Asked: Is the 85mm f/1.2 worth it? [t3]\n- Answered: For portraits, yes. [t4]", extractive = true, createdAt = 0,
+                ),
+            ),
+            facts = listOf(
+                FactEntity(id = 1, chatId = 1, type = "preference", subject = "budget", text = "Under 500 dollars [t1]", sourceTurn = 1, createdAt = 0),
+                FactEntity(id = 2, chatId = 1, type = "question", subject = "mount", text = "Whether an FD adapter works on the R6 [t2]", sourceTurn = 2, createdAt = 0),
+            ),
+        ),
+        contextUsed = 2_410,
+        contextTokens = 4_096,
+    )
+
+    @Test fun chat_summarized() { chat(false, summarized.copy(ledger = summarized.ledger.copy(episodes = summarized.ledger.episodes.take(1)))); compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_summarized.png") }
+
+    @Test fun contextSheet() {
+        compose.setContent {
+            ChatUITheme(themeMode = ThemeMode.Light, dynamicColor = false) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { ContextSheetContent(summarized) {} }
+            }
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/context_sheet.png")
+    }
+
+    @Test fun chat_compacting() {
+        chat(true, summarized.copy(compacting = true, ledger = LedgerSnapshot()))
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_compacting.png")
+    }
+
     private object NoActions : ChatListActions {
         override fun onQueryChange(query: String) {}
         override fun onNewChat() {}
@@ -193,5 +238,8 @@ class TabletScreenshotTest {
         compose.onNodeWithText("Settings").performClick()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/settings.png")
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Kept word for word"))
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/settings_long_chats.png")
     }
 }

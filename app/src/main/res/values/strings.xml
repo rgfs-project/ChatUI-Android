@@ -92,4 +92,33 @@
     <string name="collapse_section">Hide %1$s</string>
     <string name="expanded">Expanded</string>
     <string name="collapsed">Collapsed</string>
+    <!-- Long chats -->
+    <string name="context">Context</string>
+    <string name="context_meter_description">Context %1$d%% full</string>
+    <string name="context_usage">About %1$s of %2$s tokens</string>
+    <string name="context_explainer">This is how much of the conversation the model can read at once. When a chat gets near the limit, its older messages are summarized so the model keeps track of them.</string>
+    <string name="context_explainer_temporary">This is how much of the conversation the model can read at once. Temporary chats aren\'t summarized: once full, the oldest messages are left out.</string>
+    <string name="summarize_now">Summarize now</string>
+    <string name="summarizing">Summarizing earlier messages…</string>
+    <string name="summarized_up_to_here">Summarized up to here</string>
+    <string name="what_the_model_remembers">What the model remembers</string>
+    <string name="facts">Facts</string>
+    <string name="summaries">Summaries</string>
+    <string name="nothing_summarized">Nothing is summarized yet.</string>
+    <string name="turns_range">Messages %1$d–%2$d · %3$s</string>
+    <string name="chapter">Chapter</string>
+    <string name="picked_sentences">Picked sentences</string>
+    <string name="picked_sentences_description">The model\'s summary didn\'t match the messages, so sentences from them are used instead.</string>
+    <string name="fact_type_fact">Fact</string>
+    <string name="fact_type_decision">Decision</string>
+    <string name="fact_type_preference">Preference</string>
+    <string name="fact_type_question">Open question</string>
+    <string name="settings_long_chats">Long chats</string>
+    <string name="context_size">Context size</string>
+    <string name="context_size_summary">More remembers more word for word, but replies start slower and use more memory.</string>
+    <string name="context_size_value">%1$dK tokens</string>
+    <string name="auto_summarize">Summarize automatically</string>
+    <string name="auto_summarize_summary">Summarize older messages in the background when a chat nears the limit.</string>
+    <string name="recent_kept">Kept word for word</string>
+    <string name="recent_kept_value">Last %1$d exchanges</string>
 </resources>

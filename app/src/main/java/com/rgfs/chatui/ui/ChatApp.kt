@@ -141,6 +141,7 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit) {
                 onAddModel = { pickModel.launch(arrayOf("*/*")) },
                 onSetThinking = { viewModel.setThinking(it) },
                 onDismissError = viewModel::dismissError,
+                onCompact = viewModel::compactNow,
             )
         }
     }

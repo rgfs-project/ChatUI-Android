@@ -2,7 +2,7 @@
 
 A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a commit that compiles. Items are ticked only once they are built and the app compiles. Items that also need testing on a real phone are marked 📱.
 
-**Status:** Step 3 mostly done (in-place edit and the on-phone check remain).
+**Status:** Step 4 done. Step 3's in-place edit and the on-phone checks remain.
 
 ## Planning
 - [x] Plan written ([PLAN.md](PLAN.md))
@@ -64,18 +64,24 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [x] Tests: trimming, presets and model names, view model against a fake engine (streaming, saved thinking, Stop, Regenerate, background reply)
 - [ ] 📱 Check on the test phone (12 GB RAM): load E2B and E4B, GPU and CPU, speed and memory
 
-## Step 4: Long chats (Ledger compaction)
-- [ ] Token counting with the engine's tokenizer; budget calculation
-- [ ] Working view builder: pinned → facts → ledger → recall → recent → new message
-- [ ] Episode summaries: written once per block of old turns, with turn ranges and time, never edited
-- [ ] Fact sheet: typed facts with source turns; newer facts supersede older ones
-- [ ] Chapters: merge old episodes, written from the raw turns
-- [ ] Recall: full-text search over individual turns, with facts added to the search keys; time words ("earlier", "yesterday")
-- [ ] Background compaction after a reply when above 75% of the budget
-- [ ] Checks against small-model errors: citations inside the block; names, numbers and dates must appear in the source; extractive fallback
-- [ ] "Summarized up to here" divider, with summaries and links to the original turns
-- [ ] Context meter with a breakdown and Compact now
-- [ ] Settings: context size, auto-compact, recent turns kept
+## Step 4: Long chats (Ledger compaction) ✅
+- [x] Token budget: LiteRT-LM has no tokenizer call, so estimates are calibrated from each conversation's own token count; the window is shared out as facts ≤10%, summaries ≤25%, recall ≤15%, recent turns the rest
+- [x] Working view builder: facts → ledger → recall → recent → new message (facts and summaries as the system instruction, recalled turns quoted before the message, so the KV cache is still reused between replies)
+- [ ] Pinned messages layer (moved to Later: there's no way to pin a message yet)
+- [x] Episode summaries: written once per block of about 1,500 tokens of whole exchanges, with turn ranges and dates, never edited
+- [x] Fact sheet: fact, decision, preference, open question; each with its source turn; a newer fact on the same subject supersedes the older one
+- [x] Chapters: the oldest summaries merged when they outgrow their share, written from the raw turns (from the summaries when the raw turns don't fit, still checked against the raw turns)
+- [x] Recall: full-text search over the summarized turns, fact subjects as extra keys, time words ("yesterday", "last week", "3 days ago")
+- [x] Background compaction after a reply above 75% of the budget; before a reply, if the chat no longer fits; a new message cancels it
+- [x] Checks against small-model errors: citations inside the block; names and numbers must appear in the source; extractive fallback ("Picked sentences")
+- [x] "Summarized up to here" divider that opens the context sheet with the facts and summaries
+- [ ] Links from a summary to its original turns
+- [x] Context meter in the top bar (a ring; spins while summarizing) and a sheet with the token count and Summarize now
+- [ ] Per-layer breakdown in the context sheet
+- [x] Settings: context size (4K–32K, capped at the model's limit), summarize automatically, exchanges kept word for word
+- [x] Database version 3 (auto-migration adds the episodes and facts tables)
+- [x] Tests: grounding checks, note parsing and validation, extractive fallback, view building, recall ranking and time words, compaction against Room with a scripted model (blocks, chapters, fallback, facts), view model (Summarize now, then the next reply sees summaries and recall)
+- [ ] 📱 Check on the test phone: summary quality from Gemma 4 E2B, how long compaction takes
 
 ## Step 5: Kiwix, tools and memory
 - [ ] libkiwix integration; add `.zim` files with the file picker
@@ -129,6 +135,7 @@ A checklist of the build order in [PLAN.md](PLAN.md). Each step ends with a comm
 - [ ] Accessibility pass: TalkBack labels, 48 dp touch targets, font scaling
 
 ## Later
+- [ ] Pin messages so they always stay in the model's context (Ledger layer L0, moved from step 4)
 - [ ] Accent color picker for phones without dynamic color (moved from step 2)
 - [ ] Interactive ` ```ui ` blocks compatible with the ChatUI server
 - [ ] Export and import chats in the ChatUI server's Markdown/ZIP format

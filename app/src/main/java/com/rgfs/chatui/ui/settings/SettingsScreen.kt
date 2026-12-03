@@ -1,5 +1,9 @@
 package com.rgfs.chatui.ui.settings
 
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,6 +63,9 @@ class SettingsViewModel(
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settingsRepository.setThemeMode(mode) }
     fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { settingsRepository.setDynamicColor(enabled) }
     fun setUseGpu(enabled: Boolean) = viewModelScope.launch { settingsRepository.setUseGpu(enabled) }
+    fun setContextTokens(tokens: Int) = viewModelScope.launch { settingsRepository.setContextTokens(tokens) }
+    fun setAutoCompact(enabled: Boolean) = viewModelScope.launch { settingsRepository.setAutoCompact(enabled) }
+    fun setRecentExchanges(count: Int) = viewModelScope.launch { settingsRepository.setRecentExchanges(count) }
     fun deleteAllChats() = viewModelScope.launch { chatRepository.deleteAllChats() }
 }
 
@@ -157,6 +164,47 @@ fun SettingsScreen(
                 }
             }
 
+            section(R.string.settings_long_chats)
+            item(key = "contextSize") {
+                ChoiceItem(
+                    title = stringResource(R.string.context_size),
+                    summary = stringResource(R.string.context_size_summary),
+                    icon = R.drawable.ic_data_usage,
+                    value = settings.contextTokens,
+                    options = Settings.CONTEXT_SIZES,
+                    label = { stringResource(R.string.context_size_value, it / 1024) },
+                    onSelect = { viewModel.setContextTokens(it) },
+                    index = 0,
+                    count = 3,
+                )
+            }
+            item(key = "autoCompact") {
+                SegmentedListItem(
+                    checked = settings.autoCompact,
+                    onCheckedChange = { viewModel.setAutoCompact(it) },
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3),
+                    colors = segmentColors(),
+                    leadingContent = { Icon(painterResource(R.drawable.ic_compress), contentDescription = null) },
+                    supportingContent = { Text(stringResource(R.string.auto_summarize_summary)) },
+                    trailingContent = { Switch(checked = settings.autoCompact, onCheckedChange = null) },
+                ) {
+                    Text(stringResource(R.string.auto_summarize))
+                }
+            }
+            item(key = "recentKept") {
+                ChoiceItem(
+                    title = stringResource(R.string.recent_kept),
+                    summary = null,
+                    icon = R.drawable.ic_notes,
+                    value = settings.recentExchanges,
+                    options = Settings.RECENT_EXCHANGES,
+                    label = { stringResource(R.string.recent_kept_value, it) },
+                    onSelect = { viewModel.setRecentExchanges(it) },
+                    index = 2,
+                    count = 3,
+                )
+            }
+
             section(R.string.settings_chats)
             item(key = "deleteAll") {
                 SegmentedListItem(
@@ -207,6 +255,55 @@ fun SettingsScreen(
                 TextButton(onClick = { confirmDeleteAll = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
+    }
+}
+
+/** A row that shows its current value and opens a menu of the others. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ChoiceItem(
+    title: String,
+    summary: String?,
+    icon: Int,
+    value: Int,
+    options: List<Int>,
+    label: @Composable (Int) -> String,
+    onSelect: (Int) -> Unit,
+    index: Int,
+    count: Int,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        SegmentedListItem(
+            onClick = { open = true },
+            shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
+            colors = segmentColors(),
+            leadingContent = { Icon(painterResource(icon), contentDescription = null) },
+            supportingContent = {
+                Column {
+                    Text(label(value), color = MaterialTheme.colorScheme.primary)
+                    if (summary != null) Text(summary)
+                }
+            },
+        ) {
+            Text(title)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(label(option)) },
+                    onClick = {
+                        onSelect(option)
+                        open = false
+                    },
+                    trailingIcon = if (option == value) {
+                        { Icon(painterResource(R.drawable.ic_check), contentDescription = null) }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
     }
 }
 

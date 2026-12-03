@@ -122,8 +122,10 @@ fun ChatScreen(
     onAddModel: () -> Unit = {},
     onSetThinking: (Boolean) -> Unit = {},
     onDismissError: () -> Unit = {},
+    onCompact: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
+    var showContext by remember { mutableStateOf(false) }
     val speaker = rememberSpeaker()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val scope = rememberCoroutineScope()
@@ -182,7 +184,10 @@ fun ChatScreen(
                                 Icon(painterResource(R.drawable.ic_history_toggle_off), label)
                             }
                             }
-                        } else if (showNewChatButton) {
+                        } else {
+                            ContextMeterButton(state) { showContext = true }
+                        }
+                        if (state.messages.isNotEmpty() && showNewChatButton) {
                             IconButton(onClick = onNewChat) {
                                 Icon(painterResource(R.drawable.ic_edit_square), stringResource(R.string.new_chat))
                             }
@@ -225,6 +230,9 @@ fun ChatScreen(
                                         )
                                     }
                                 }
+                            }
+                            if (message.id == state.summarizedUpTo && i < state.messages.lastIndex) {
+                                item(key = "summarized") { Box(ReadingWidth) { SummarizedDivider { showContext = true } } }
                             }
                         }
                     }
@@ -270,6 +278,9 @@ fun ChatScreen(
             }
         }
       }
+    }
+    if (showContext) {
+        ContextSheet(state, onCompact = onCompact, onDismiss = { showContext = false })
     }
 }
 
