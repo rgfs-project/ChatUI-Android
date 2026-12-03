@@ -46,7 +46,7 @@ import com.rgfs.chatui.data.MemoryEntity
 fun MemoryScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val memories by viewModel.memories.collectAsStateWithLifecycle()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     // null: closed; an id of 0: adding; otherwise the memory being edited.
     var editing by remember { mutableStateOf<MemoryEntity?>(null) }
     var confirmForgetAll by remember { mutableStateOf(false) }
@@ -54,13 +54,7 @@ fun MemoryScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            MediumFlexibleTopAppBar(
-                title = { Text(stringResource(R.string.memory)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) }
-                },
-                scrollBehavior = scrollBehavior,
-            )
+            CenteredTopBar(stringResource(R.string.memory), onBack, scrollBehavior)
         },
     ) { padding ->
         LazyColumn(

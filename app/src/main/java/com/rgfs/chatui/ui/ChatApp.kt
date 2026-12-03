@@ -107,6 +107,8 @@ fun ChatApp() {
             ChatRoute(
                 chatViewModel,
                 onOpenSettings = { nav.navigate(ROUTE_SETTINGS) { launchSingleTop = true } },
+                onOpenFiles = { nav.navigate(ROUTE_FILES) { launchSingleTop = true } },
+                onOpenMemory = { nav.navigate(ROUTE_MEMORY) { launchSingleTop = true } },
                 onOpenSource = { source ->
                     if (source.isWeb) {
                         // Web pages open in the browser the user chose.
@@ -178,7 +180,13 @@ fun ChatApp() {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit, onOpenSource: (Source) -> Unit) {
+private fun ChatRoute(
+    viewModel: ChatViewModel,
+    onOpenSettings: () -> Unit,
+    onOpenSource: (Source) -> Unit,
+    onOpenFiles: () -> Unit = {},
+    onOpenMemory: () -> Unit = {},
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val results by viewModel.searchResults.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<ChatListDialog?>(null) }
@@ -216,6 +224,8 @@ private fun ChatRoute(viewModel: ChatViewModel, onOpenSettings: () -> Unit, onOp
             override fun onSetPinned(chat: ChatListItem, pinned: Boolean) { viewModel.setPinned(chat.id, pinned) }
             override fun onShowDialog(dialog: ChatListDialog) { pendingDialog(dialog) }
             override fun onOpenSettings() { closeRail(); onOpenSettings() }
+            override fun onOpenFiles() { closeRail(); onOpenFiles() }
+            override fun onOpenMemory() { closeRail(); onOpenMemory() }
         }
     }
     val dialogActions = remember(viewModel) {

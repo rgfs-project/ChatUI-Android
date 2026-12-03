@@ -1,5 +1,6 @@
 package com.rgfs.chatui.ui.online
 
+import com.rgfs.chatui.ui.settings.CenteredTopBar
 import com.rgfs.chatui.util.Failures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -265,15 +266,11 @@ fun CatalogContent(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DownloadScaffold(title: Int, onBack: () -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            MediumFlexibleTopAppBar(
-                title = { Text(stringResource(title)) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) } },
-                scrollBehavior = scrollBehavior,
-            )
+            CenteredTopBar(stringResource(title), onBack, scrollBehavior)
         },
     ) { padding ->
         LazyColumn(

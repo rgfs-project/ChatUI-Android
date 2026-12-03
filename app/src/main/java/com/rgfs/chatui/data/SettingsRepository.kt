@@ -17,7 +17,7 @@ enum class ThemeMode { System, Light, Dark }
 
 data class Settings(
     val themeMode: ThemeMode = ThemeMode.System,
-    val dynamicColor: Boolean = true,
+    val dynamicColor: Boolean = false,
     /** The model file to load at start, or null before one is added. */
     val modelPath: String? = null,
     /** Run the model on the GPU when the phone supports it, else the CPU. */
@@ -79,7 +79,7 @@ class SettingsRepository(private val context: Context) {
     val settings: Flow<Settings> = context.dataStore.data.catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }.map { prefs ->
         Settings(
             themeMode = prefs[Keys.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.System,
-            dynamicColor = prefs[Keys.dynamicColor] ?: true,
+            dynamicColor = prefs[Keys.dynamicColor] ?: false,
             modelPath = prefs[Keys.modelPath],
             useGpu = prefs[Keys.useGpu] ?: true,
             thinking = prefs[Keys.thinking] ?: false,

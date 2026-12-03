@@ -1,5 +1,13 @@
 package com.rgfs.chatui.ui.settings
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.SnackbarHost
 import com.rgfs.chatui.ui.components.rememberMessageSnackbar
 import com.rgfs.chatui.util.Failures
@@ -176,7 +184,7 @@ fun SettingsScreen(
     val pickLibrary = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::addLibrary)
     }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     var confirmDeleteAll by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val version = remember {
@@ -185,20 +193,16 @@ fun SettingsScreen(
 
     val errorMessage by viewModel.error.collectAsStateWithLifecycle()
     val snackbar = rememberMessageSnackbar(errorMessage) { viewModel.error.value = null }
+    LaunchedEffect(libraryError) {
+        libraryError?.let {
+            viewModel.error.value = it
+            viewModel.libraryError.value = null
+        }
+    }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            MediumFlexibleTopAppBar(
-                title = { Text(stringResource(R.string.settings)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-            )
-        },
+        topBar = { CenteredTopBar(stringResource(R.string.settings), onBack, scrollBehavior) },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 720.dp),
@@ -208,202 +212,83 @@ fun SettingsScreen(
                 top = padding.calculateTopPadding(),
                 bottom = padding.calculateBottomPadding() + 24.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
-            section(R.string.settings_appearance)
-            val modes = ThemeMode.entries
-            modes.forEachIndexed { i, mode ->
-                item(key = "theme$mode") {
-                    SegmentedListItem(
-                        selected = settings.themeMode == mode,
-                        onClick = { viewModel.setThemeMode(mode) },
-                        shapes = ListItemDefaults.segmentedShapes(index = i, count = modes.size + 1),
-                        colors = segmentColors(),
-                        leadingContent = { RadioButton(selected = settings.themeMode == mode, onClick = null) },
-                    ) {
-                        Text(
-                            stringResource(
-                                when (mode) {
-                                    ThemeMode.System -> R.string.theme_system
-                                    ThemeMode.Light -> R.string.theme_light
-                                    ThemeMode.Dark -> R.string.theme_dark
-                                },
-                            ),
+            group("appearance", R.string.settings_appearance) {
+                ChoiceRow(
+                    title = stringResource(R.string.theme),
+                    icon = R.drawable.ic_dark_mode,
+                    value = settings.themeMode,
+                    options = ThemeMode.entries,
+                    label = {
+                        stringResource(
+                            when (it) {
+                                ThemeMode.System -> R.string.theme_system
+                                ThemeMode.Light -> R.string.theme_light
+                                ThemeMode.Dark -> R.string.theme_dark
+                            },
                         )
-                    }
-                }
-            }
-            item(key = "dynamic") {
-                val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                SegmentedListItem(
-                    checked = settings.dynamicColor && supported,
-                    onCheckedChange = { viewModel.setDynamicColor(it) },
-                    enabled = supported,
-                    shapes = ListItemDefaults.segmentedShapes(index = modes.size, count = modes.size + 1),
-                    colors = segmentColors(),
-                    leadingContent = { Icon(painterResource(R.drawable.ic_palette), contentDescription = null) },
-                    supportingContent = {
-                        Text(stringResource(if (supported) R.string.dynamic_color_summary else R.string.dynamic_color_unsupported))
                     },
-                    trailingContent = { Switch(checked = settings.dynamicColor && supported, onCheckedChange = null) },
-                ) {
-                    Text(stringResource(R.string.dynamic_color))
-                }
+                    onSelect = { viewModel.setThemeMode(it) },
+                )
+                val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                SwitchRow(stringResource(R.string.dynamic_color), R.drawable.ic_palette, settings.dynamicColor && supported, { viewModel.setDynamicColor(it) }, enabled = supported)
             }
 
-            section(R.string.settings_model)
-            item(key = "gpu") {
-                SegmentedListItem(
-                    checked = settings.useGpu,
-                    onCheckedChange = { viewModel.setUseGpu(it) },
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3),
-                    colors = segmentColors(),
-                    leadingContent = { Icon(painterResource(R.drawable.ic_memory), contentDescription = null) },
-                    supportingContent = { Text(stringResource(R.string.use_gpu_summary)) },
-                    trailingContent = { Switch(checked = settings.useGpu, onCheckedChange = null) },
-                ) {
-                    Text(stringResource(R.string.use_gpu))
-                }
-            }
-            item(key = "tools") {
-                SegmentedListItem(
-                    checked = settings.useTools,
-                    onCheckedChange = { viewModel.setUseTools(it) },
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3),
-                    colors = segmentColors(),
-                    leadingContent = { Icon(painterResource(R.drawable.ic_build), contentDescription = null) },
-                    supportingContent = { Text(stringResource(R.string.use_tools_summary)) },
-                    trailingContent = { Switch(checked = settings.useTools, onCheckedChange = null) },
-                ) {
-                    Text(stringResource(R.string.use_tools))
-                }
-            }
-            item(key = "benchmark") {
-                SegmentedListItem(
-                    onClick = onOpenBenchmark,
-                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3),
-                    colors = segmentColors(),
-                    leadingContent = { Icon(painterResource(R.drawable.ic_speed), contentDescription = null) },
-                    supportingContent = { Text(stringResource(R.string.benchmark_summary)) },
-                    trailingContent = { Icon(painterResource(R.drawable.ic_keyboard_arrow_right), contentDescription = null) },
-                ) {
-                    Text(stringResource(R.string.benchmark))
-                }
+            group("model", R.string.settings_model) {
+                SwitchRow(stringResource(R.string.use_gpu), R.drawable.ic_memory, settings.useGpu, { viewModel.setUseGpu(it) })
+                SwitchRow(stringResource(R.string.use_tools), R.drawable.ic_build, settings.useTools, { viewModel.setUseTools(it) })
+                SettingRow(stringResource(R.string.benchmark), R.drawable.ic_speed, chevron = true, onClick = onOpenBenchmark)
             }
 
-            section(R.string.settings_long_chats)
-            item(key = "contextSize") {
-                ChoiceItem(
+            group("longChats", R.string.settings_long_chats) {
+                ChoiceRow(
                     title = stringResource(R.string.context_size),
-                    summary = stringResource(R.string.context_size_summary),
                     icon = R.drawable.ic_data_usage,
                     value = settings.contextTokens,
                     options = Settings.CONTEXT_SIZES,
                     label = { stringResource(R.string.context_size_value, it / 1024) },
                     onSelect = { viewModel.setContextTokens(it) },
-                    index = 0,
-                    count = 3,
                 )
-            }
-            item(key = "autoCompact") {
-                SegmentedListItem(
-                    checked = settings.autoCompact,
-                    onCheckedChange = { viewModel.setAutoCompact(it) },
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3),
-                    colors = segmentColors(),
-                    leadingContent = { Icon(painterResource(R.drawable.ic_compress), contentDescription = null) },
-                    supportingContent = { Text(stringResource(R.string.auto_summarize_summary)) },
-                    trailingContent = { Switch(checked = settings.autoCompact, onCheckedChange = null) },
-                ) {
-                    Text(stringResource(R.string.auto_summarize))
-                }
-            }
-            item(key = "recentKept") {
-                ChoiceItem(
+                SwitchRow(stringResource(R.string.auto_summarize), R.drawable.ic_compress, settings.autoCompact, { viewModel.setAutoCompact(it) })
+                ChoiceRow(
                     title = stringResource(R.string.recent_kept),
-                    summary = null,
                     icon = R.drawable.ic_notes,
                     value = settings.recentExchanges,
                     options = Settings.RECENT_EXCHANGES,
                     label = { stringResource(R.string.recent_kept_value, it) },
                     onSelect = { viewModel.setRecentExchanges(it) },
-                    index = 2,
-                    count = 3,
                 )
             }
 
-            section(R.string.settings_library)
-            val libraryCount = libraries.size + 1
-            libraries.forEachIndexed { i, file ->
-                item(key = "zim${file.id}") {
-                    LibraryItem(
+            group("library", R.string.settings_library) {
+                libraries.forEach { file ->
+                    LibraryRow(
                         file = file,
-                        shapes = ListItemDefaults.segmentedShapes(index = i, count = libraryCount),
                         onOpen = { viewModel.openLibrary(file, onOpenArticle) },
                         onEnabledChange = { viewModel.setLibraryEnabled(file, it) },
                         onRemove = { removing = file },
                     )
                 }
-            }
-            item(key = "addZim") {
-                SegmentedListItem(
-                    onClick = { launchOrSay({ pickLibrary.launch(arrayOf("*/*")) }, { viewModel.error.value = it }) },
+                SettingRow(
+                    title = stringResource(if (addingLibrary) R.string.adding_library else R.string.add_zim),
+                    icon = R.drawable.ic_add,
+                    value = if (!viewModel.libraryAvailable) stringResource(R.string.library_unavailable) else null,
                     enabled = viewModel.libraryAvailable && !addingLibrary,
-                    shapes = ListItemDefaults.segmentedShapes(index = libraries.size, count = libraryCount),
-                    colors = segmentColors(),
-                    leadingContent = {
-                        if (addingLibrary) LoadingIndicator(Modifier.size(24.dp)) else Icon(painterResource(R.drawable.ic_add), contentDescription = null)
-                    },
-                    supportingContent = {
-                        val message = libraryError ?: when {
-                            !viewModel.libraryAvailable -> stringResource(R.string.library_unavailable)
-                            addingLibrary -> stringResource(R.string.adding_library)
-                            else -> stringResource(R.string.add_zim_summary)
-                        }
-                        Text(message, color = if (libraryError != null) MaterialTheme.colorScheme.error else Color.Unspecified)
-                    },
+                    onClick = { launchOrSay({ pickLibrary.launch(arrayOf("*/*")) }, { viewModel.error.value = it }) },
                 ) {
-                    Text(stringResource(R.string.add_zim))
+                    if (addingLibrary) LoadingIndicator(Modifier.size(24.dp))
                 }
             }
 
-            section(R.string.settings_chats)
-            item(key = "memory") {
-                SegmentedListItem(
-                    onClick = onOpenMemory,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3),
-                    colors = segmentColors(),
-                    leadingContent = { Icon(painterResource(R.drawable.ic_bookmark_add), contentDescription = null) },
-                    supportingContent = { Text(stringResource(R.string.memory_summary)) },
-                    trailingContent = { Icon(painterResource(R.drawable.ic_keyboard_arrow_right), contentDescription = null) },
-                ) {
-                    Text(stringResource(R.string.memory))
-                }
-            }
-            item(key = "files") {
-                SegmentedListItem(
-                    onClick = onOpenFiles,
-                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3),
-                    colors = segmentColors(),
-                    leadingContent = { Icon(painterResource(R.drawable.ic_folder_open), contentDescription = null) },
-                    supportingContent = { Text(stringResource(R.string.files_summary)) },
-                    trailingContent = { Icon(painterResource(R.drawable.ic_keyboard_arrow_right), contentDescription = null) },
-                ) {
-                    Text(stringResource(R.string.files))
-                }
-            }
-            item(key = "deleteAll") {
-                SegmentedListItem(
+            group("chats", R.string.settings_chats) {
+                SettingRow(stringResource(R.string.memory), R.drawable.ic_bookmark_add, chevron = true, onClick = onOpenMemory)
+                SettingRow(stringResource(R.string.files), R.drawable.ic_folder_open, chevron = true, onClick = onOpenFiles)
+                SettingRow(
+                    stringResource(R.string.delete_all_chats),
+                    R.drawable.ic_delete_forever,
+                    titleColor = MaterialTheme.colorScheme.error,
                     onClick = { confirmDeleteAll = true },
-                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3),
-                    colors = segmentColors(),
-                    leadingContent = {
-                        Icon(painterResource(R.drawable.ic_delete_forever), contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                    },
-                    supportingContent = { Text(stringResource(R.string.delete_all_chats_summary)) },
-                ) {
-                    Text(stringResource(R.string.delete_all_chats), color = MaterialTheme.colorScheme.error)
-                }
+                )
             }
 
             onlineSection(
@@ -418,17 +303,8 @@ fun SettingsScreen(
                 ),
             )
 
-            section(R.string.settings_about)
-            item(key = "version") {
-                SegmentedListItem(
-                    onClick = {},
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
-                    colors = segmentColors(),
-                    leadingContent = { Icon(painterResource(R.drawable.ic_info), contentDescription = null) },
-                    supportingContent = { Text(stringResource(R.string.version, version)) },
-                ) {
-                    Text(stringResource(R.string.app_name))
-                }
+            group("about", R.string.settings_about) {
+                SettingRow(stringResource(R.string.version_label), R.drawable.ic_info, value = version)
             }
         }
     }
@@ -478,103 +354,62 @@ fun SettingsScreen(
     }
 }
 
-/** A ZIM file: title, size and article count; a switch for searching it; ⋮ to open or remove it. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** A ZIM file: its title and size, a switch for searching it, and ⋮ to open or remove it. */
 @Composable
-private fun LibraryItem(
-    file: ZimEntity,
-    shapes: ListItemShapes,
-    onOpen: () -> Unit,
-    onEnabledChange: (Boolean) -> Unit,
-    onRemove: () -> Unit,
-) {
+private fun LibraryRow(file: ZimEntity, onOpen: () -> Unit, onEnabledChange: (Boolean) -> Unit, onRemove: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    SegmentedListItem(
-        checked = file.enabled && file.hasFullText,
-        onCheckedChange = onEnabledChange,
-        enabled = file.hasFullText,
-        shapes = shapes,
-        colors = segmentColors(),
-        leadingContent = { Icon(painterResource(R.drawable.ic_menu_book), contentDescription = null) },
-        supportingContent = {
-            Text(
-                if (file.hasFullText) {
-                    stringResource(R.string.zim_details, ModelStore.gigabytes(file.sizeBytes), NumberFormat.getIntegerInstance().format(file.articleCount))
-                } else {
-                    stringResource(R.string.zim_no_index)
-                },
-            )
-        },
-        trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = file.enabled && file.hasFullText, onCheckedChange = null, enabled = file.hasFullText)
-                Box {
-                    IconButton(onClick = { menu = true }) {
-                        Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
-                    }
-                    ActionMenu(
-                        expanded = menu,
-                        onDismiss = { menu = false },
-                        groups = listOf(
-                            listOf(MenuAction(stringResource(R.string.open_library), R.drawable.ic_menu_book, onClick = onOpen)),
-                            listOf(MenuAction(stringResource(R.string.remove), R.drawable.ic_delete, destructive = true, onClick = onRemove)),
-                        ),
-                    )
-                }
-            }
-        },
+    SettingRow(
+        title = file.title,
+        icon = R.drawable.ic_menu_book,
+        value = if (file.hasFullText) ModelStore.gigabytes(file.sizeBytes) else stringResource(R.string.zim_no_index),
+        modifier = Modifier.toggleable(
+            value = file.enabled && file.hasFullText,
+            enabled = file.hasFullText,
+            role = Role.Switch,
+            onValueChange = onEnabledChange,
+        ),
     ) {
-        Text(file.title)
+        Switch(checked = file.enabled && file.hasFullText, onCheckedChange = null, enabled = file.hasFullText)
+        Box {
+            IconButton(onClick = { menu = true }) {
+                Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
+            }
+            ActionMenu(
+                expanded = menu,
+                onDismiss = { menu = false },
+                groups = listOf(
+                    listOf(MenuAction(stringResource(R.string.open_library), R.drawable.ic_menu_book, onClick = onOpen)),
+                    listOf(MenuAction(stringResource(R.string.remove), R.drawable.ic_delete, destructive = true, onClick = onRemove)),
+                ),
+            )
+        }
     }
 }
 
-/** A row that shows its current value and opens a menu of the others. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** A centred title between round buttons, as on the chat screen. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChoiceItem(
+internal fun CenteredTopBar(
     title: String,
-    summary: String?,
-    icon: Int,
-    value: Int,
-    options: List<Int>,
-    label: @Composable (Int) -> String,
-    onSelect: (Int) -> Unit,
-    index: Int,
-    count: Int,
+    onBack: () -> Unit,
+    scrollBehavior: TopAppBarScrollBehavior? = null,
+    actions: @Composable RowScope.() -> Unit = {},
 ) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        SegmentedListItem(
-            onClick = { open = true },
-            shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
-            colors = segmentColors(),
-            leadingContent = { Icon(painterResource(icon), contentDescription = null) },
-            supportingContent = {
-                Column {
-                    Text(label(value), color = MaterialTheme.colorScheme.primary)
-                    if (summary != null) Text(summary)
-                }
-            },
-        ) {
-            Text(title)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(label(option)) },
-                    onClick = {
-                        onSelect(option)
-                        open = false
-                    },
-                    trailingIcon = if (option == value) {
-                        { Icon(painterResource(R.drawable.ic_check), contentDescription = null) }
-                    } else {
-                        null
-                    },
-                )
+    CenterAlignedTopAppBar(
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        navigationIcon = {
+            FilledTonalIconButton(
+                onClick = onBack,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                modifier = Modifier.padding(start = 8.dp),
+            ) {
+                Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
             }
-        }
-    }
+        },
+        actions = actions,
+        scrollBehavior = scrollBehavior,
+        colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
+    )
 }
 
 /** Segmented groups sit on a container so they read as one group; the chosen theme uses the secondary container. */

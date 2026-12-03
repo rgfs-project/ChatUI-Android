@@ -23,6 +23,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import com.rgfs.chatui.R
 
 /** What the Online section shows. */
@@ -49,77 +50,32 @@ class OnlineActions(
  * user decides otherwise. Turned on, it offers Claude, a server on the network, model and library
  * downloads, and web search (in the chat's + menu).
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun LazyListScope.onlineSection(state: OnlineState, actions: OnlineActions) {
-    section(R.string.settings_online)
-    val count = if (state.online) 6 else 1
-    item(key = "online") {
-        SegmentedListItem(
-            checked = state.online,
-            onCheckedChange = actions.setOnline,
-            shapes = ListItemDefaults.segmentedShapes(index = 0, count = count),
-            colors = segmentColors(),
-            leadingContent = { Icon(painterResource(R.drawable.ic_language), contentDescription = null) },
-            supportingContent = { Text(stringResource(R.string.online_summary)) },
-            trailingContent = { Switch(checked = state.online, onCheckedChange = null) },
-        ) { Text(stringResource(R.string.online)) }
-    }
-    if (!state.online) return
-    item(key = "claude") {
-        SegmentedListItem(
+    group("online", R.string.settings_online) {
+        SwitchRow(stringResource(R.string.online), R.drawable.ic_language, state.online, actions.setOnline)
+        if (!state.online) return@group
+        SettingRow(
+            title = stringResource(R.string.claude),
+            icon = R.drawable.ic_key,
+            value = stringResource(if (state.hasClaudeKey) R.string.key_added else R.string.not_set),
+            chevron = true,
             onClick = actions.editClaude,
-            shapes = ListItemDefaults.segmentedShapes(index = 1, count = count),
-            colors = segmentColors(),
-            leadingContent = { Icon(painterResource(R.drawable.ic_key), contentDescription = null) },
-            supportingContent = { Text(stringResource(if (state.hasClaudeKey) R.string.claude_key_saved else R.string.claude_key_missing)) },
-        ) { Text(stringResource(R.string.claude)) }
-    }
-    item(key = "server") {
-        SegmentedListItem(
-            onClick = actions.editServer,
-            shapes = ListItemDefaults.segmentedShapes(index = 2, count = count),
-            colors = segmentColors(),
-            leadingContent = { Icon(painterResource(R.drawable.ic_lan), contentDescription = null) },
-            supportingContent = {
-                val error = state.serverError
-                when {
-                    state.serverUrl.isNullOrBlank() -> Text(stringResource(R.string.server_summary))
-                    error != null -> Text(error, color = MaterialTheme.colorScheme.error)
-                    else -> Text(state.serverUrl)
-                }
+        )
+        SettingRow(
+            title = stringResource(R.string.server),
+            icon = R.drawable.ic_lan,
+            value = when {
+                state.serverUrl.isNullOrBlank() -> stringResource(R.string.not_set)
+                state.serverError != null -> stringResource(R.string.server_unreachable)
+                else -> state.serverUrl
             },
-        ) { Text(stringResource(R.string.server)) }
-    }
-    item(key = "getModels") {
-        SegmentedListItem(
-            onClick = actions.openModels,
-            shapes = ListItemDefaults.segmentedShapes(index = 3, count = count),
-            colors = segmentColors(),
-            leadingContent = { Icon(painterResource(R.drawable.ic_download), contentDescription = null) },
-            supportingContent = { Text(stringResource(R.string.get_models_summary)) },
-            trailingContent = { Icon(painterResource(R.drawable.ic_keyboard_arrow_right), contentDescription = null) },
-        ) { Text(stringResource(R.string.get_models)) }
-    }
-    item(key = "getLibraries") {
-        SegmentedListItem(
-            onClick = actions.openLibraries,
-            shapes = ListItemDefaults.segmentedShapes(index = 4, count = count),
-            colors = segmentColors(),
-            leadingContent = { Icon(painterResource(R.drawable.ic_menu_book), contentDescription = null) },
-            supportingContent = { Text(stringResource(R.string.get_libraries_summary)) },
-            trailingContent = { Icon(painterResource(R.drawable.ic_keyboard_arrow_right), contentDescription = null) },
-        ) { Text(stringResource(R.string.get_libraries)) }
-    }
-    item(key = "wifiOnly") {
-        SegmentedListItem(
-            checked = state.wifiOnly,
-            onCheckedChange = actions.setWifiOnly,
-            shapes = ListItemDefaults.segmentedShapes(index = 5, count = count),
-            colors = segmentColors(),
-            leadingContent = { Icon(painterResource(R.drawable.ic_download), contentDescription = null) },
-            supportingContent = { Text(stringResource(R.string.wifi_only_summary)) },
-            trailingContent = { Switch(checked = state.wifiOnly, onCheckedChange = null) },
-        ) { Text(stringResource(R.string.wifi_only)) }
+            valueColor = if (!state.serverUrl.isNullOrBlank() && state.serverError != null) MaterialTheme.colorScheme.error else Color.Unspecified,
+            chevron = true,
+            onClick = actions.editServer,
+        )
+        SettingRow(stringResource(R.string.get_models), R.drawable.ic_download, chevron = true, onClick = actions.openModels)
+        SettingRow(stringResource(R.string.get_libraries), R.drawable.ic_menu_book, chevron = true, onClick = actions.openLibraries)
+        SwitchRow(stringResource(R.string.wifi_only), R.drawable.ic_wifi, state.wifiOnly, actions.setWifiOnly)
     }
 }
 

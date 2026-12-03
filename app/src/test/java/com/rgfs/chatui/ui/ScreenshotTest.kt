@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -159,6 +160,7 @@ class ScreenshotTest {
 
     @Test fun chatList_search() {
         list(listOf(SearchHit(2, "Sourdough starter smells like acetone", "…My starter smells like acetone, is that normal?")))
+        compose.onNodeWithContentDescription("Search chats").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("aceton")
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_list_search.png")
@@ -474,16 +476,16 @@ class TabletScreenshotTest {
         compose.onNodeWithText("Roman aqueducts").performClick()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/tablet.png")
-        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithContentDescription("Settings").performClick()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/settings.png")
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Add ZIM file"))
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Add library file"))
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/settings_long_chats.png")
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Online features"))
         compose.onNodeWithText("Online features").performClick()
         // The setting is saved on another thread; the rows appear once it's back.
-        compose.waitUntil(10_000) { runCatching { compose.onNode(hasScrollAction()).performScrollToNode(hasText("Download over Wi-Fi only")) }.isSuccess }
+        compose.waitUntil(10_000) { runCatching { compose.onNode(hasScrollAction()).performScrollToNode(hasText("Wi-Fi only downloads")) }.isSuccess }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/settings_online.png")
         // Settings outlive the test; leave the app offline as it starts.

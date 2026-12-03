@@ -1,5 +1,16 @@
 package com.rgfs.chatui.ui.chatlist
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.unit.Dp
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Button
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.contentDescription
@@ -79,6 +90,8 @@ interface ChatListActions {
     /** Rename, move, delete and new-folder dialogs. */
     fun onShowDialog(dialog: ChatListDialog)
     fun onOpenSettings()
+    fun onOpenFiles() {}
+    fun onOpenMemory() {}
 }
 
 /**
@@ -109,40 +122,62 @@ fun ChatList(
     LaunchedEffect(search) { snapshotFlow { search.text.toString() }.collect(actions::onQueryChange) }
     val query = search.text.toString()
 
+    var searching by rememberSaveable { mutableStateOf(false) }
     Column(modifier.width(320.dp).fillMaxHeight()) {
-        val searchBarState = rememberSearchBarState()
-        SearchBar(
-            state = searchBarState,
-            inputField = {
-                SearchBarDefaults.InputField(
-                    textFieldState = search,
-                    searchBarState = searchBarState,
-                    onSearch = {},
-                    placeholder = { Text(stringResource(R.string.search_chats)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
-                    trailingIcon = if (query.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { search.clearText() }) {
-                                Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search))
+        // The app's name and a round search button; search opens a field in their place.
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = RowInset + ContentStart, end = RowInset),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (searching) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() }
+                BasicTextField(
+                    state = search,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.weight(1f).focusRequester(focus),
+                    decorator = { field ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (search.text.isEmpty()) {
+                                Text(stringResource(R.string.search_chats), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            field()
                         }
-                    } else null,
+                    },
                 )
-            },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = RowInset).padding(top = 4.dp, bottom = 8.dp),
-        )
+                RoundButton(R.drawable.ic_close, stringResource(R.string.clear_search)) {
+                    search.clearText()
+                    searching = false
+                }
+            } else {
+                Text(
+                    stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                RoundButton(R.drawable.ic_search, stringResource(R.string.search_chats)) { searching = true }
+            }
+        }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
-        // Bottom padding lets the last chat scroll clear of the New chat button.
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+        // Bottom padding lets the last chat scroll clear of the bottom buttons.
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
             if (query.isNotBlank()) {
                 searchResults(query, searchResults, currentChatId, actions)
                 return@LazyColumn
             }
 
-            item(key = "settings") {
-                ListRow(selected = false, onClick = actions::onOpenSettings, icon = R.drawable.ic_settings) {
-                    Text(stringResource(R.string.settings))
+            item(key = "files") {
+                ListRow(selected = false, onClick = actions::onOpenFiles, icon = R.drawable.ic_folder_open) {
+                    Text(stringResource(R.string.files))
+                }
+            }
+            item(key = "memory") {
+                ListRow(selected = false, onClick = actions::onOpenMemory, icon = R.drawable.ic_bookmark_add) {
+                    Text(stringResource(R.string.memory))
                 }
             }
 
@@ -184,14 +219,36 @@ fun ChatList(
                 }
             }
         }
-        // New chat as Material's extended FAB, the rail's main action, in reach of the thumb.
-        ExtendedFloatingActionButton(
-            onClick = actions::onNewChat,
-            icon = { Icon(painterResource(R.drawable.ic_edit_square), contentDescription = null) },
-            text = { Text(stringResource(R.string.new_chat)) },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
-        )
+        // Settings as a round button, and New chat as a wide pill, in reach of the thumb.
+        Row(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = RowInset + 4.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            RoundButton(R.drawable.ic_settings, stringResource(R.string.settings), size = 56.dp, onClick = actions::onOpenSettings)
+            Button(
+                onClick = actions::onNewChat,
+                modifier = Modifier.weight(1f).height(56.dp),
+                contentPadding = PaddingValues(horizontal = 24.dp),
+            ) {
+                Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.new_chat), style = MaterialTheme.typography.titleMedium)
+            }
         }
+        }
+    }
+}
+
+/** A round grey button with one icon, as used across the app's top bars. */
+@Composable
+private fun RoundButton(icon: Int, label: String, size: Dp = 48.dp, onClick: () -> Unit) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier = Modifier.size(size),
+    ) {
+        Icon(painterResource(icon), label)
     }
 }
 
@@ -270,7 +327,7 @@ private fun LazyListScope.sectionHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Icon(
+                if (collapsed) Icon(
                     painterResource(R.drawable.ic_keyboard_arrow_down),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,

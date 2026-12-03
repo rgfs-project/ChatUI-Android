@@ -69,7 +69,7 @@ LiteRT-LM models come from the [litert-community](https://huggingface.co/litert-
 ## Offline libraries (ZIM files)
 
 1. Get a `.zim` file. In the app, open **Settings → Online → Get libraries** (online features must be on). Libraries downloaded there are added for you. You can also download one from [library.kiwix.org](https://library.kiwix.org) yourself.
-2. Files you download elsewhere are added from **Settings → Offline library → Add ZIM file**. The file stays where it is: Wikipedia is large, so the app reads it in place and doesn't copy it.
+2. Files you download elsewhere are added from **Settings → Offline library → Add library file**. The file stays where it is: Wikipedia is large, so the app reads it in place and doesn't copy it.
 3. In a chat, tap **+** and turn on **Search offline library**. Replies then cite numbered sources; tap one to read the article.
 
 Only ZIM files with a full-text index can be searched. Nearly all files from the Kiwix catalog have one.
@@ -81,7 +81,7 @@ These are off by default. Turn on **Settings → Online → Online features**. W
 - **Claude.** Add an API key from the Claude Console ([platform.claude.com](https://platform.claude.com)). The key is encrypted with the Android Keystore and isn't backed up. Claude then shows up in the model menu.
 - **Your own server.** Enter the address of any OpenAI-compatible server (llama.cpp's `llama-server`, Ollama, LM Studio, vLLM). Its models show up in the model menu.
 - **Web search.** Adds a **Search the web** switch to the + menu. It uses DuckDuckGo, and the pages it reads are cited like library articles.
-- **Download over Wi-Fi only.** Downloads wait for Wi-Fi unless you turn this off.
+- **Wi-Fi only downloads.** Downloads wait for Wi-Fi unless you turn this off.
 
 Your chats are stored only on the phone. When you use Claude or your server, the chat is sent to that service.
 

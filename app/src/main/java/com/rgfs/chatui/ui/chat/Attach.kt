@@ -110,30 +110,31 @@ internal fun AttachSheetContent(
             AttachTile(R.drawable.ic_image, stringResource(R.string.photos), supportsImages, Modifier.weight(1f)) { onDismiss(); onPhotos() }
             AttachTile(R.drawable.ic_attach_file, stringResource(R.string.files), true, Modifier.weight(1f)) { onDismiss(); onFiles() }
         }
-        if (!supportsImages) {
-            Text(
-                stringResource(R.string.no_image_support),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-            )
-        }
-        Spacer(8.dp)
-        if (library != null) {
-            SwitchRow(R.drawable.ic_menu_book, stringResource(R.string.search_offline_library), library) { onSetLibrary(it) }
-        } else {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.add_offline_library)) },
-                leadingContent = { Icon(painterResource(R.drawable.ic_menu_book), contentDescription = null) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier.clickable { onDismiss(); onAddLibrary() }.padding(horizontal = 8.dp),
-            )
-        }
-        if (web != null) {
-            SwitchRow(R.drawable.ic_travel_explore, stringResource(R.string.search_the_web), web) { onSetWeb(it) }
-        }
-        if (thinking != null) {
-            SwitchRow(R.drawable.ic_psychology, stringResource(R.string.think_longer), thinking) { onSetThinking(it) }
+        Spacer(12.dp)
+        // What the reply may use, in one card like a settings group.
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            shape = MaterialTheme.shapes.extraLarge,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        ) {
+            Column(Modifier.padding(vertical = 4.dp)) {
+                if (library != null) {
+                    SwitchRow(R.drawable.ic_menu_book, stringResource(R.string.search_offline_library), library) { onSetLibrary(it) }
+                } else {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.add_offline_library)) },
+                        leadingContent = { Icon(painterResource(R.drawable.ic_menu_book), contentDescription = null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable { onDismiss(); onAddLibrary() },
+                    )
+                }
+                if (web != null) {
+                    SwitchRow(R.drawable.ic_travel_explore, stringResource(R.string.search_the_web), web) { onSetWeb(it) }
+                }
+                if (thinking != null) {
+                    SwitchRow(R.drawable.ic_psychology, stringResource(R.string.think_longer), thinking) { onSetThinking(it) }
+                }
+            }
         }
     }
 }
@@ -147,7 +148,7 @@ private fun AttachTile(icon: Int, label: String, enabled: Boolean, modifier: Mod
         onClick = onClick,
         enabled = enabled,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.extraLarge,
         modifier = modifier.heightIn(min = 88.dp).alpha(if (enabled) 1f else 0.38f),
     ) {
         Column(Modifier.padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -164,9 +165,7 @@ private fun SwitchRow(icon: Int, label: String, checked: Boolean, onChange: (Boo
         leadingContent = { Icon(painterResource(icon), contentDescription = null) },
         trailingContent = { Switch(checked = checked, onCheckedChange = null) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
-            .padding(horizontal = 8.dp),
+        modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
     )
 }
 

@@ -116,20 +116,15 @@ fun BenchmarkContent(
     onRun: () -> Unit,
     onClear: () -> Unit,
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            MediumFlexibleTopAppBar(
-                title = { Text(stringResource(R.string.benchmark)) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) } },
-                actions = {
+            CenteredTopBar(stringResource(R.string.benchmark), onBack, scrollBehavior, actions = {
                     if (results.isNotEmpty() && !running) {
                         IconButton(onClick = onClear) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.benchmark_clear)) }
                     }
-                },
-                scrollBehavior = scrollBehavior,
-            )
+                })
         },
     ) { padding ->
         LazyColumn(
