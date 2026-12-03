@@ -9,6 +9,11 @@ on:
   release:
     types: [published]
 
+# A newer push to the same branch replaces a build still running for an older one.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -33,6 +38,14 @@ jobs:
         run: sdkmanager --install "platforms;android-37.2" "build-tools;36.0.0" "ndk;30.0.16248370" "cmake;4.1.2"
 
       - uses: gradle/actions/setup-gradle@v4
+
+      # The llama.cpp build (most of the build time) is kept between runs and only rebuilt when
+      # the native sources or the llama.cpp version change.
+      - uses: actions/cache@v4
+        with:
+          path: app/.cxx
+          key: cxx-${{ runner.os }}-${{ hashFiles('app/src/main/cpp/**', 'app/build.gradle.kts') }}
+          restore-keys: cxx-${{ runner.os }}-
 
       - name: Unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
