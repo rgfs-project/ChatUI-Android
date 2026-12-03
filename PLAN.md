@@ -194,3 +194,7 @@ Each step ends with a commit that compiles.
 2. **Minimum phone:** 6 GB RAM, with Gemma 4 E2B as the default model. On phones with 8 GB or more (the owner's test phone has 12 GB), the app suggests Gemma 4 E4B for better answers. 4 GB phones are not a target for v1.
 3. **llama.cpp/GGUF engine:** added in step 7, after the offline core works on LiteRT-LM.
 4. **Order:** the offline core (steps 1–6) comes before any online add-on.
+5. **Differences from the reference screenshot:**
+   - **No ⋯ menu** in the top bar, following Material 3. Rename and delete live in the chat list.
+   - **Floating pill input bar** over the content, as in the screenshot, built from a Material text field and icon buttons.
+   - **One trailing button:** mic when the field is empty, Send when there's text, Stop while a reply streams. Voice is speech-to-text only in v1, with no voice-conversation mode.
