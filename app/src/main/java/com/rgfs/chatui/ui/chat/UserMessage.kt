@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
@@ -66,12 +67,15 @@ internal fun UserMessage(message: Message, canEdit: Boolean = false, onEdit: (St
             val options = stringResource(R.string.message_options)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Box(Modifier.padding(start = 48.dp)) {
+                    // M3 Messaging kit: a sent bubble is `secondary`, 20dp corners with an 8dp tail at the bottom end.
+                    val bubble = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 8.dp, bottomStart = 20.dp)
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = MaterialTheme.shapes.extraLarge,
+                        color = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary,
+                        shape = bubble,
                         modifier = Modifier
                             .widthIn(max = 320.dp)
-                            .clip(MaterialTheme.shapes.extraLarge)
+                            .clip(bubble)
                             .combinedClickable(
                                 onClickLabel = options,
                                 onLongClickLabel = options,

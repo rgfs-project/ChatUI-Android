@@ -2,7 +2,6 @@ package com.rgfs.chatui.ui.chat
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.InputChip
@@ -208,7 +207,8 @@ fun ChatScreen(
       CompositionLocalProvider(LocalSpeaker provides speaker) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
-                CenterAlignedTopAppBar(
+                // Kit's small app bar: leading-aligned title.
+                TopAppBar(
                     title = { ModelPicker(state, onSelectModel, onAddModel) },
                     navigationIcon = {
                         if (showMenuButton) {
