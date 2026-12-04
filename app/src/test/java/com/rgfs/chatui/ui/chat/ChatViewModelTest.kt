@@ -244,6 +244,26 @@ class ChatViewModelTest {
         assertFalse(waitFor { it.generatingChatId == null }.busyElsewhere)
     }
 
+    // Two exchanges: the button summarizes the first, keeping only the latest word for word.
+    @Test
+    fun compactNow_worksOnAShortChat() {
+        val chatId = runBlocking {
+            val id = repo.createChat("Short")
+            repo.addMessage(id, "user", "Tell me about Roman aqueducts.")
+            repo.addMessage(id, "assistant", "Answer 1.")
+            repo.addMessage(id, "user", "And the roads?")
+            repo.addMessage(id, "assistant", "Answer 2.")
+            id
+        }
+        waitFor { it.canSend }
+        vm.openChat(chatId)
+        waitFor { it.currentChatId == chatId && it.messages.size == 4 }
+        vm.compactNow()
+        val done = waitFor { it.ledger.episodes.isNotEmpty() && !it.compacting }
+        assertEquals(1, done.ledger.episodes.size)
+        assertEquals(null, done.error)
+    }
+
     @Test
     fun compactNow_summarizesOldTurns_andTheNextReplySeesTheSummaryAndRecall() {
         val chatId = runBlocking {
@@ -261,15 +281,15 @@ class ChatViewModelTest {
 
         val compacted = waitFor { it.ledger.episodes.isNotEmpty() && !it.compacting }
         val episode = compacted.ledger.episodes.single()
-        assertEquals(1..4, episode.fromTurn..episode.toTurn)
+        assertEquals(1..8, episode.fromTurn..episode.toTurn)
         assertFalse(episode.extractive)
         assertNotNull(compacted.summarizedUpTo)
 
         vm.send("What about aqueducts outside Rome?")
         savedMessages(chatId, 12)
         val (history, _, options) = engine.calls.last()
-        // Turns 1-4 are summarized; the last three exchanges stay word for word.
-        assertEquals(6, history.size)
+        // Turns 1-8 are summarized; only the latest exchange stays word for word.
+        assertEquals(2, history.size)
         assertTrue(options.systemInstruction!!.contains("The user asked about aqueducts"))
         assertTrue(options.promptContext!!.contains("Tell me about Roman aqueducts."))
     }

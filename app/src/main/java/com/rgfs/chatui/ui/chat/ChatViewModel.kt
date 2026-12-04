@@ -607,7 +607,10 @@ class ChatViewModel(
     private fun compact(chatId: Long, force: Boolean) {
         if (compactJob?.isActive == true) return
         compactJob = viewModelScope.launch(failed) {
-            val ready = engine.state.value as? EngineState.Ready ?: return@launch
+            val ready = engine.state.value as? EngineState.Ready ?: run {
+                if (force) error.value = "Load a model to summarize."
+                return@launch
+            }
             val budget = Budget(ready.contextTokens)
             if (!force) {
                 val turns = repository.messages(chatId).first().map { Turn(it.role == "user", it.text) }
@@ -615,7 +618,10 @@ class ChatViewModel(
             }
             compactingChatId.value = chatId
             try {
-                compactor.compact(chatId, settings.value.recentExchanges * 2, ready.contextTokens)
+                // Asked for: everything but the latest exchange. Automatic: keep the usual recent turns.
+                val keep = if (force) 2 else settings.value.recentExchanges * 2
+                val covered = compactor.compact(chatId, keep, ready.contextTokens)
+                if (force && covered == 0) error.value = "Nothing older to summarize yet."
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {

@@ -52,7 +52,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import com.rgfs.chatui.ui.markdown.rememberStreamFade
+
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.Text
@@ -312,10 +312,10 @@ fun ChatScreen(
                         }
                         state.messages.forEachIndexed { i, message ->
                             item(key = message.key) {
-                                // New messages fade in; nothing slides, so following isn't disturbed.
+                                // No animation: new messages and text appear at once.
                                 Box(
                                     ReadingWidth
-                                        .animateItem(fadeInSpec = tween(300), placementSpec = null, fadeOutSpec = null)
+                                        .animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null)
                                         .then(if (i == state.messages.lastIndex) Modifier.heightIn(min = with(density) { lastMinHeight.toDp() }) else Modifier),
                                 ) {
                                   Box(Modifier.fillMaxWidth().onSizeChanged { heights[message.key] = it.height }) {
@@ -628,7 +628,6 @@ private fun TemporaryNotice() {
 @Composable
 private fun AssistantMessage(message: Message, canRegenerate: Boolean, onRegenerate: () -> Unit, onOpenSource: (Source) -> Unit) {
     // Each streamed chunk shows dim and brightens; text already there when this appears shows at once.
-    val fade = rememberStreamFade(message.text)
     Column(Modifier.fillMaxWidth()) {
         if (message.thought != null) ThoughtSection(message)
         if (message.activity.isNotEmpty()) ActivityRows(message.activity)
@@ -657,7 +656,6 @@ private fun AssistantMessage(message: Message, canRegenerate: Boolean, onRegener
                             message.text,
                             modifier = Modifier.fillMaxWidth(),
                             onCitation = { n -> message.sources.getOrNull(n - 1)?.let(onOpenSource) },
-                            fade = fade,
                         )
                     }
                     if (message.attachments.isNotEmpty()) {
