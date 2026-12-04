@@ -357,6 +357,68 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun finishedReply_keepsItsPlace_withoutBlinking() {
+        waitFor { it.canSend }
+        val seen = java.util.concurrent.CopyOnWriteArrayList<ChatUiState>()
+        val watch = scope.launch { vm.state.collect { seen += it } }
+        engine.gate = CompletableDeferred()
+        vm.send("Hi")
+        val streamingKey = waitFor { it.messages.lastOrNull()?.text == "Hello" }.messages.last().key
+        engine.gate!!.complete(Unit)
+        val done = waitFor { s -> s.messages.size == 2 && s.messages[1].id > 0 && !s.isGenerating }
+        watch.cancel()
+        // The saved reply takes the streamed one's place under the same key, so the list keeps the item.
+        assertEquals(streamingKey, done.messages[1].key)
+        val afterFirstText = seen.dropWhile { s -> s.messages.none { it.role == Role.Assistant && it.text.isNotEmpty() } }
+        assertTrue(afterFirstText.isNotEmpty())
+        // Never a moment with the reply gone, nor two copies of it.
+        afterFirstText.forEach { s ->
+            assertEquals(1, s.messages.count { it.role == Role.Assistant })
+            assertEquals(s.messages.size, s.messages.map { it.key }.toSet().size)
+        }
+    }
+
+    @Test
+    fun webTools_areOfferedOnlyWhileWebSearchIsOn() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val settings = SettingsRepository(context)
+        val web = com.rgfs.chatui.online.WebSearch { error("no network in tests") }
+        val withWeb = ChatViewModel(
+            repo, engine, ModelStore(context), settings,
+            Ledger(db.ledgerDao()), Compactor(db.ledgerDao(), engine), library, Memory(db.memoryDao()),
+            Attachments(AttachmentStore(context), db.attachmentDao()), web,
+        )
+        val watching = scope.launch { withWeb.state.collect {} }
+        fun offered(prompt: String): List<String> {
+            runBlocking { withTimeout(10_000) { withWeb.state.first { it.canSend && !it.isGenerating } } }
+            val before = engine.calls.size
+            withWeb.send(prompt)
+            runBlocking { withTimeout(10_000) { withWeb.state.first { engine.calls.size > before && !it.isGenerating } } }
+            return engine.calls.last().third.tools!!.specs.map { it.name }
+        }
+        try {
+            runBlocking {
+                settings.setOnline(true)
+                settings.setWebSearch(false)
+                withTimeout(10_000) { withWeb.state.first { it.online && !it.webSearch } }
+            }
+            assertFalse("web_search" in offered("Hi"))
+            runBlocking {
+                settings.setWebSearch(true)
+                withTimeout(10_000) { withWeb.state.first { it.webSearch } }
+            }
+            assertTrue("web_search" in offered("Hi again"))
+        } finally {
+            runBlocking {
+                settings.setWebSearch(false)
+                settings.setOnline(false)
+            }
+            watching.cancel()
+            withWeb.viewModelScope.cancel()
+        }
+    }
+
+    @Test
     fun textFile_isQuotedForTheModel_andSavedWithTheMessage() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val file = File(context.cacheDir, "notes.txt").apply { writeText("Buy milk.\nCall Ana.") }

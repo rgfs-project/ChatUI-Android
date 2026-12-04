@@ -221,7 +221,7 @@ fun ChatScreen(
             } else {
                 val info = listState.layoutInfo
                 val turn = messages.subList(from, messages.size)
-                val content = turn.sumOf { heights[it.id] ?: 0 } + info.mainAxisItemSpacing * turn.size
+                val content = turn.sumOf { heights[it.key] ?: 0 } + info.mainAxisItemSpacing * turn.size
                 val available = info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding
                 (available - content).coerceAtLeast(0)
             }
@@ -322,12 +322,12 @@ fun ChatScreen(
                             item(key = "temporary") { Box(ReadingWidth) { TemporaryNotice() } }
                         }
                         state.messages.forEachIndexed { i, message ->
-                            item(key = message.id) {
+                            item(key = message.key) {
                                 // New messages fade in; nothing slides, so following isn't disturbed.
                                 Box(
                                     ReadingWidth
                                         .animateItem(fadeInSpec = tween(300), placementSpec = null, fadeOutSpec = null)
-                                        .onSizeChanged { heights[message.id] = it.height },
+                                        .onSizeChanged { heights[message.key] = it.height },
                                 ) {
                                     when (message.role) {
                                         Role.User -> UserMessage(message, canEdit = state.canEdit(message), onEdit = { onEdit(message.id, it) })
@@ -754,7 +754,7 @@ private fun SourceChips(sources: List<Source>, onOpen: (Source) -> Unit) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ThoughtSection(message: Message) {
-    var expanded by rememberSaveable(message.id) { mutableStateOf(false) }
+    var expanded by rememberSaveable(message.key) { mutableStateOf(false) }
     val thinking = message.streaming && message.thoughtMillis == null
     val rotation by animateFloatAsState(if (expanded) 0f else -90f, label = "chevron")
     val label = if (thinking) {

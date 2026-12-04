@@ -64,6 +64,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class Role { User, Assistant }
 
@@ -91,6 +92,11 @@ data class Message(
     val activity: List<String> = emptyList(),
     /** Files the user attached, or a reply created. */
     val attachments: List<AttachmentEntity> = emptyList(),
+    /**
+     * Identifies the message on screen. A reply keeps the key it streamed under once saved, so
+     * the list doesn't swap it for a new item (which would blink as it fades in again).
+     */
+    val key: Long = id,
 )
 
 data class ChatUiState(
@@ -188,7 +194,7 @@ private data class Session(
 }
 
 /** The reply being written, and the chat it belongs to. */
-private data class Streaming(val message: Message, val chatId: Long?, val temporaryToken: Long?) {
+private data class Streaming(val message: Message, val chatId: Long?, val temporaryToken: Long?, val savedId: Long? = null) {
     fun belongsTo(s: Session) = if (temporaryToken != null) s.temporary && s.token == temporaryToken else !s.temporary && s.chatId == chatId
 }
 
@@ -226,6 +232,8 @@ class ChatViewModel(
     private var compactJob: Job? = null
     private val compactingChatId = MutableStateFlow<Long?>(null)
     private var tempIds = -1_000L
+    /** Saved replies and the keys they streamed under. */
+    private val replyKeys = java.util.concurrent.ConcurrentHashMap<Long, Long>()
 
     private val savedMessages = session.flatMapLatest { s ->
         if (s.chatId == null || s.temporary) {
@@ -253,11 +261,17 @@ class ChatViewModel(
         val (memories, dismissed, pendingFiles, attachingCount) = memoryParts
         val s = parts.session
         val contextTokens = (model.engine as? EngineState.Ready)?.contextTokens ?: settings.contextTokens
-        val base = if (s.temporary) s.temporaryMessages else parts.saved
+        val base = if (s.temporary) {
+            s.temporaryMessages
+        } else {
+            parts.saved.map { m -> replyKeys[m.id]?.let { m.copy(key = it) } ?: m }
+        }
         val reply = parts.streaming
         val here = reply?.belongsTo(s) == true
+        // A finished reply stays on screen until its saved copy takes its place, never neither.
+        val handedOver = reply != null && base.any { it.key == reply.message.key || it.id == reply.savedId }
         ChatUiState(
-            messages = base + listOfNotNull(reply?.message?.takeIf { here }),
+            messages = base + listOfNotNull(reply?.message?.takeIf { here && !handedOver }),
             title = parts.title,
             currentChatId = s.chatId,
             temporary = s.temporary,
@@ -444,7 +458,7 @@ class ChatViewModel(
     }
 
     private suspend fun reply(history: List<Turn>, prompt: String, owner: Session, images: List<ByteArray> = emptyList()) {
-        val placeholder = Message(STREAMING_ID, Role.Assistant, "", streaming = true, model = state.value.model?.name)
+        val placeholder = Message(STREAMING_ID, Role.Assistant, "", streaming = true, model = state.value.model?.name, key = tempIds--)
         streaming.value = Streaming(placeholder, if (owner.temporary) null else owner.chatId, if (owner.temporary) owner.token else null)
         try {
             // A model that is still loading is waited for; the reply shows the loading indicator meanwhile.
@@ -519,7 +533,7 @@ class ChatViewModel(
                         streaming.update { s -> s?.copy(message = s.message.copy(attachments = s.message.attachments + file)) }
                         file.name
                     },
-                    web = webSearch.takeIf { settings.value.online },
+                    web = webSearch.takeIf { searchWeb },
                 )
             } else {
                 null
@@ -599,22 +613,40 @@ class ChatViewModel(
     }
 
     private suspend fun finishReply(owner: Session) {
-        val reply = streaming.value?.message
-        streaming.value = null
-        if (reply == null || reply.text.isBlank()) return
+        val current = streaming.value
+        val reply = current?.message
+        if (reply == null || reply.text.isBlank()) {
+            streaming.value = null
+            return
+        }
         val thought = reply.thought?.takeIf { it.isNotBlank() }
+        val done = reply.copy(streaming = false, searching = false, thought = thought)
         if (!owner.temporary && owner.chatId != null) {
-            val id = repository.addMessage(
-                owner.chatId, "assistant", reply.text,
-                reasoning = thought, model = reply.model, reasoningMs = reply.thoughtMillis, sources = reply.sources,
-                activity = reply.activity,
-            )
-            attachments.save(id, reply.attachments)
-        } else if (session.value.temporary && session.value.token == owner.token) {
-            // Only while the user is still in the same temporary chat; otherwise it is gone.
-            session.update {
-                it.copy(temporaryMessages = it.temporaryMessages + reply.copy(id = tempIds--, streaming = false, searching = false, thought = thought))
+            // Shown as finished while it's saved; the saved copy replaces it under the same key.
+            streaming.value = current.copy(message = done)
+            val id = try {
+                repository.addMessage(
+                    owner.chatId, "assistant", reply.text,
+                    reasoning = thought, model = reply.model, reasoningMs = reply.thoughtMillis, sources = reply.sources,
+                    activity = reply.activity,
+                )
+            } catch (e: Exception) {
+                streaming.value = null
+                throw e
             }
+            replyKeys[id] = reply.key
+            streaming.value = current.copy(message = done, savedId = id)
+            attachments.save(id, reply.attachments)
+            if (session.value.chatId == owner.chatId && !session.value.temporary) {
+                withTimeoutOrNull(2_000) { savedMessages.first { list -> list.any { it.id == id } } }
+            }
+            streaming.update { if (it?.savedId == id) null else it }
+        } else {
+            if (session.value.temporary && session.value.token == owner.token) {
+                // Only while the user is still in the same temporary chat; otherwise it is gone.
+                session.update { it.copy(temporaryMessages = it.temporaryMessages + done.copy(id = tempIds--)) }
+            }
+            streaming.value = null
         }
     }
 
