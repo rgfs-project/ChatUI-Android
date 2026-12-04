@@ -169,7 +169,6 @@ fun ChatList(
                 Text(
                     stringResource(R.string.app_name),
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
                 RoundButton(R.drawable.ic_search, stringResource(R.string.search_chats)) { searching = true }
