@@ -1,5 +1,6 @@
 package com.rgfs.chatui.ui.settings
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
@@ -218,6 +219,28 @@ fun SettingsScreen(
                 bottom = padding.calculateBottomPadding() + 24.dp,
             ),
         ) {
+            item(key = "intro") {
+                Text(
+                    stringResource(R.string.settings_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 16.dp),
+                )
+                androidx.compose.material3.Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(horizontal = 24.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.online), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(stringResource(R.string.online_summary), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f))
+                        }
+                        androidx.compose.material3.Switch(checked = settings.online, onCheckedChange = { viewModel.setOnline(it) })
+                    }
+                }
+            }
+
             group("appearance", R.string.settings_appearance) {
                 ChoiceRow(
                     title = stringResource(R.string.theme),

@@ -39,6 +39,7 @@
     <string name="temporary_subtitle">Not saved or remembered.</string>
     <string name="temporary_notice">Temporary chat · not saved</string>
     <string name="pinned">Pinned</string>
+    <string name="filter_all">All</string>
     <string name="folders">Folders</string>
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
@@ -48,6 +49,7 @@
     <string name="expand_folder">Show chats in folder</string>
     <string name="collapse_folder">Hide chats in folder</string>
     <string name="settings">Settings</string>
+    <string name="settings_subtitle">Manage models, memory and how the app looks</string>
     <string name="more_options">More options</string>
     <string name="chat_options">Options for %1$s</string>
     <string name="pin">Pin</string>

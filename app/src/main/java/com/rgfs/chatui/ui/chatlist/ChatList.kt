@@ -13,6 +13,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.Surface
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -168,6 +169,12 @@ fun ChatList(
             }
         }
 
+        var onlyPinned by rememberSaveable { mutableStateOf(false) }
+        Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !onlyPinned, onClick = { onlyPinned = false }, label = { Text(stringResource(R.string.filter_all)) })
+            FilterChip(selected = onlyPinned, onClick = { onlyPinned = true }, label = { Text(stringResource(R.string.pinned)) })
+        }
+
         // The list scrolls above a fixed footer, so no chat ever hides behind the bottom buttons.
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 8.dp)) {
             if (query.isNotBlank()) {
@@ -175,6 +182,10 @@ fun ChatList(
                 return@LazyColumn
             }
 
+            if (onlyPinned) {
+                items(chats.filter { it.pinned }, key = { "o${it.id}" }) { ChatRow(it, it.id == currentChatId, folders, actions, generating = it.id == generatingChatId) }
+                return@LazyColumn
+            }
             item(key = "files") {
                 ListRow(selected = false, onClick = actions::onOpenFiles, icon = R.drawable.ic_folder_open) {
                     Text(stringResource(R.string.files))
@@ -500,7 +511,7 @@ private fun ListRow(
         leadingContent = icon?.let { { Icon(painterResource(it), contentDescription = null) } },
         supportingContent = supporting,
         trailingContent = trailing,
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent, selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer),
         interactionSource = interactionSource,
         contentPadding = PaddingValues(
             // Chats inside a folder are inset one step to show they belong to it.
