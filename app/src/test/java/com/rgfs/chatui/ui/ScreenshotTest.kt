@@ -175,6 +175,48 @@ class ScreenshotTest {
         compose.onNodeWithText("Fair enough", substring = true).assertIsDisplayed()
     }
 
+    // Frame by frame, the question stays put while its reply streams in and when it finishes:
+    // nothing jumps or jitters.
+    @Test fun exchangeHoldsStillWhileStreamingAndFinishing() {
+        val earlier = conversation.messages
+        var state by mutableStateOf(conversation)
+        compose.setContent {
+            ChatUITheme(themeMode = ThemeMode.Light, dynamicColor = false) {
+                ChatScreen(state, showMenuButton = true, onMenu = {}, onNewChat = {}, onSetTemporary = {}, onSelectModel = {}, onSend = {}, onStop = {})
+            }
+        }
+        compose.waitForIdle()
+        val question = Message(100, Role.User, "OK")
+        state = state.copy(messages = earlier + question + Message(Long.MIN_VALUE, Role.Assistant, "", streaming = true, key = -7))
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        fun top() = compose.onNodeWithText("OK").fetchSemanticsNode().boundsInRoot.top
+        val tops = mutableListOf<Float>()
+        fun frames(n: Int) = repeat(n) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            compose.mainClock.advanceTimeByFrame()
+            tops += top()
+        }
+        frames(30)
+        val words = "Understood. It is Thursday, December 3, 2026, at 19:08 in the Pacific time zone. If you're just acknowledging things or finishing up for now, that's perfectly fine. Let me know if anything else comes up!".split(" ")
+        var text = ""
+        for (w in words) {
+            text += (if (text.isEmpty()) "" else " ") + w
+            compose.runOnUiThread { state = state.copy(messages = earlier + question + Message(Long.MIN_VALUE, Role.Assistant, text, streaming = true, key = -7)) }
+            frames(3)
+        }
+        // Saved: a real id, the same key, and the actions row under it.
+        compose.runOnUiThread { state = state.copy(messages = earlier + question + Message(101, Role.Assistant, text, key = -7)) }
+        frames(60)
+        compose.mainClock.autoAdvance = true
+        java.io.File("build/tops.txt").writeText(tops.joinToString("\n"))
+        val settled = tops.last()
+        val moved = tops.drop(30).mapIndexedNotNull { i, t -> if (kotlin.math.abs(t - settled) > 1f) "frame $i: $t" else null }
+        assertTrue("question moved (settled at $settled): $moved", moved.isEmpty())
+        val height = compose.onRoot().fetchSemanticsNode().boundsInRoot.height
+        assertTrue("question at $settled of $height", settled < height * 0.25f)
+    }
+
     // Streaming state changes the screen must survive: a reply regenerated (text gets shorter),
     // chats switched mid-reply, everything cleared, a message deleted, and very fast pieces.
     @Test fun streamingSurvivesStateChanges() {

@@ -205,37 +205,31 @@ fun ChatScreen(
         if (state.messages.isNotEmpty() && follow && !listState.isScrollInProgress) listState.scrollToEnd(animate = false)
     }
 
-    // The newest exchange starts at the top of the screen: a blank space after the last reply
-    // fills the rest of the screen, so the end of the list is the user's message at the top with
-    // the reply growing below it. Once the reply is taller than the screen the space is gone, and
-    // following the end keeps the newest text in view.
-    // Each message's height as last laid out, kept while it's scrolled out of view.
+    // The newest exchange starts at the top of the screen: the last message is at least tall
+    // enough to fill the screen below the user's message, so the end of the list is that message
+    // at the top with the reply growing inside the space under it. The reply's own height never
+    // goes into the sum, so a new line of text changes nothing until the reply outgrows the
+    // screen; from then on following the end keeps the newest text in view.
+    // Each message's natural height as last laid out, kept while it's scrolled out of view.
     val heights = remember { mutableStateMapOf<Long, Int>() }
-    var tailHeight by remember { mutableIntStateOf(0) }
+    /** The offer to remember something, which can sit between the user's message and the reply. */
+    var suggestionHeight by remember { mutableIntStateOf(0) }
     val messages by rememberUpdatedState(state.messages)
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            val from = messages.indexOfLast { it.role == Role.User }
+    val suggestionFor by rememberUpdatedState(state.memorySuggestion?.messageId)
+    val lastMinHeight by remember {
+        derivedStateOf {
+            val list = messages
+            val from = list.indexOfLast { it.role == Role.User }
             if (from < 0) {
                 0
             } else {
                 val info = listState.layoutInfo
-                val turn = messages.subList(from, messages.size)
-                val content = turn.sumOf { heights[it.key] ?: 0 } + info.mainAxisItemSpacing * turn.size
+                val above = list.subList(from, list.size - 1)
+                val suggestion = if (above.any { it.id == suggestionFor }) suggestionHeight + info.mainAxisItemSpacing else 0
+                val content = above.sumOf { heights[it.key] ?: 0 } + info.mainAxisItemSpacing * above.size + suggestion
                 val available = info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding
                 (available - content).coerceAtLeast(0)
             }
-        }.collect { height ->
-            val grew = height > tailHeight
-            tailHeight = height
-            // A new message made room: slide it up to the top. Shrinking as the reply grows
-            // leaves the end where it was, so nothing needs to move.
-            if (grew && follow && !listState.isScrollInProgress) {
-                withFrameNanos { }
-                listState.scrollToEnd(animate = true)
-            }
-            // The reply may have grown while that ran, when following skips its own scroll.
-            if (follow && listState.canScrollForward && !listState.isScrollInProgress) listState.scrollToEnd(animate = false)
         }
     }
 
@@ -327,8 +321,9 @@ fun ChatScreen(
                                 Box(
                                     ReadingWidth
                                         .animateItem(fadeInSpec = tween(300), placementSpec = null, fadeOutSpec = null)
-                                        .onSizeChanged { heights[message.key] = it.height },
+                                        .then(if (i == state.messages.lastIndex) Modifier.heightIn(min = with(density) { lastMinHeight.toDp() }) else Modifier),
                                 ) {
+                                  Box(Modifier.fillMaxWidth().onSizeChanged { heights[message.key] = it.height }) {
                                     when (message.role) {
                                         Role.User -> UserMessage(message, canEdit = state.canEdit(message), onEdit = { onEdit(message.id, it) })
                                         Role.Assistant -> AssistantMessage(
@@ -338,18 +333,20 @@ fun ChatScreen(
                                             onOpenSource = onOpenSource,
                                         )
                                     }
+                                  }
                                 }
                             }
                             if (message.id == state.memorySuggestion?.messageId) {
                                 item(key = "remember${message.id}") {
-                                    Box(ReadingWidth) { RememberSuggestion(state.memorySuggestion.text, onRemember, onDismissSuggestion) }
+                                    Box(ReadingWidth.onSizeChanged { suggestionHeight = it.height }) {
+                                        RememberSuggestion(state.memorySuggestion.text, onRemember, onDismissSuggestion)
+                                    }
                                 }
                             }
                             if (message.id == state.summarizedUpTo && i < state.messages.lastIndex) {
                                 item(key = "summarized") { Box(ReadingWidth) { SummarizedDivider { showContext = true } } }
                             }
                         }
-                        item(key = TailKey) { Spacer(Modifier.height(with(density) { tailHeight.toDp() })) }
                     }
                 }
             }
@@ -438,7 +435,6 @@ private suspend fun LazyListState.scrollToEnd(animate: Boolean) {
 }
 
 /** The blank space after the last reply that lets the newest exchange start at the top. */
-private const val TailKey = "tail"
 
 /** Keeps lines readable on tablets and foldables; phones use the full width. */
 internal val MaxContentWidth = 768.dp
