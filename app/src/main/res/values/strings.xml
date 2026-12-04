@@ -182,7 +182,7 @@
     <string name="remove_attachment">Remove %1$s</string>
     <!-- Voice input -->
     <string name="listening">Listening…</string>
-    <string name="voice_unavailable">This phone has no speech recognizer. Load a model that understands audio, like Gemma 3n, to talk instead of type.</string>
+    <string name="voice_unavailable">This phone has no speech recognizer. Install an offline voice input app, like FUTO Voice Input, or load a model that understands audio, like Gemma 3n.</string>
     <string name="transcribing">Writing down what you said…</string>
     <string name="voice_permission">Allow the microphone in Settings.</string>
     <string name="voice_offline">No offline speech model.</string>

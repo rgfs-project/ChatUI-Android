@@ -111,6 +111,8 @@ internal fun VoiceMode(
             phase = VoicePhase.Paused
         },
         transcriber = transcriber,
+        // Closing the speech app pauses voice mode rather than opening it again.
+        onCancel = { phase = VoicePhase.Paused },
     )
 
     fun close() {

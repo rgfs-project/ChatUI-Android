@@ -81,6 +81,15 @@ class VoiceInput(private val context: Context) : RecognitionListener {
     var onResult: (String) -> Unit = {}
     var onError: (String) -> Unit = {}
 
+    /**
+     * Opens another app's voice input screen (FUTO Voice Input, the Google app, ...), for phones
+     * with no speech service; false when no app offers one.
+     */
+    var openSpeechApp: (Intent) -> Boolean = { false }
+
+    /** The speech app was closed without words. */
+    var onCancel: () -> Unit = {}
+
     /** Turns recorded speech (WAV) into text, or null when the loaded model can't hear. */
     var transcriber: (suspend (ByteArray) -> String)? = null
 
@@ -92,13 +101,22 @@ class VoiceInput(private val context: Context) : RecognitionListener {
     val available: Boolean
         get() = SpeechRecognizer.isRecognitionAvailable(context) ||
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(context) ||
+            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(context.packageManager) != null ||
             transcriber != null
 
     fun start() {
         if (listening) return
         val r = recognizer ?: create() ?: run {
             val transcribe = transcriber
-            if (transcribe != null) record(transcribe) else onError(context.getString(R.string.voice_unavailable))
+            when {
+                // A speech app knows speech best; the model is the last resort.
+                openSpeechApp(recognizeIntent()) -> {
+                    partial = ""
+                    listening = true
+                }
+                transcribe != null -> record(transcribe)
+                else -> onError(context.getString(R.string.voice_unavailable))
+            }
             return
         }
         recognizer = r
@@ -111,6 +129,17 @@ class VoiceInput(private val context: Context) : RecognitionListener {
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true),
         )
+    }
+
+    private fun recognizeIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+
+    /** What the speech app heard, or null when it was closed without words. */
+    internal fun speechAppResult(text: String?) {
+        listening = false
+        level = 0f
+        if (text.isNullOrBlank()) onCancel() else onResult(text)
     }
 
     /** Records until the speaker pauses, then has the model write down what was said. */
@@ -226,6 +255,7 @@ internal fun rememberVoiceInput(
     onResult: (String) -> Unit,
     onError: (String) -> Unit,
     transcriber: (suspend (ByteArray) -> String)? = null,
+    onCancel: () -> Unit = {},
 ): Pair<VoiceInput, () -> Unit> {
     val context = LocalContext.current
     val voice = remember { VoiceInput(context.applicationContext) }
@@ -234,6 +264,15 @@ internal fun rememberVoiceInput(
     voice.onResult = { result(it) }
     voice.onError = { error(it) }
     voice.transcriber = transcriber
+    val cancel by rememberUpdatedState(onCancel)
+    voice.onCancel = { cancel() }
+    val speechApp = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val text = if (r.resultCode == android.app.Activity.RESULT_OK) r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null
+        voice.speechAppResult(text)
+    }
+    voice.openSpeechApp = { intent ->
+        intent.resolveActivity(context.packageManager) != null && runCatching { speechApp.launch(intent) }.isSuccess
+    }
     DisposableEffect(voice) { onDispose { voice.destroy() } }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) voice.start() else error(context.getString(R.string.voice_permission))
