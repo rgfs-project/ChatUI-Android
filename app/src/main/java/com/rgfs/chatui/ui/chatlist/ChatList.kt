@@ -252,12 +252,12 @@ fun ChatList(
     }
 }
 
-/** A round grey button with one icon, as used across the app's top bars. */
+/** A standard icon button, as in Material's top app bars. */
 @Composable
 private fun RoundButton(icon: Int, label: String, size: Dp = 48.dp, onClick: () -> Unit) {
-    FilledTonalIconButton(
+    IconButton(
         onClick = onClick,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
         modifier = Modifier.size(size),
     ) {
         Icon(painterResource(icon), label)

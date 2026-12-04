@@ -37,6 +37,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.MenuDefaults
@@ -211,11 +212,7 @@ fun ChatScreen(
                     title = { ModelPicker(state, onSelectModel, onAddModel) },
                     navigationIcon = {
                         if (showMenuButton) {
-                            FilledTonalIconButton(
-                                onClick = onMenu,
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                                modifier = Modifier.padding(start = 8.dp),
-                            ) {
+                            IconButton(onClick = onMenu) {
                                 Icon(painterResource(R.drawable.ic_menu), stringResource(R.string.menu))
                             }
                         }
@@ -230,34 +227,23 @@ fun ChatScreen(
                                 tooltip = { PlainTooltip { Text(label) } },
                                 state = rememberTooltipState(),
                             ) {
-                            FilledTonalIconToggleButton(
+                            // Standard when off; filled when on, so a temporary chat is unmistakable.
+                            FilledIconToggleButton(
                                 checked = state.temporary,
                                 onCheckedChange = onSetTemporary,
-                                colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                    checkedContainerColor = MaterialTheme.colorScheme.inverseSurface,
-                                    checkedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                colors = IconButtonDefaults.filledIconToggleButtonColors(
+                                    containerColor = Color.Transparent,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 ),
-                                modifier = Modifier.padding(end = 8.dp),
                             ) {
                                 Icon(painterResource(R.drawable.ic_history_toggle_off), label)
                             }
                             }
                         } else {
-                            // The context meter and New chat share one pill, as in most chat apps.
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                modifier = Modifier.padding(end = 8.dp),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    ContextMeterButton(state) { showContext = true }
-                                    if (showNewChatButton) {
-                                        IconButton(onClick = onNewChat) {
-                                            Icon(painterResource(R.drawable.ic_edit_square), stringResource(R.string.new_chat))
-                                        }
-                                    }
+                            ContextMeterButton(state) { showContext = true }
+                            if (showNewChatButton) {
+                                IconButton(onClick = onNewChat) {
+                                    Icon(painterResource(R.drawable.ic_edit_square), stringResource(R.string.new_chat))
                                 }
                             }
                         }
@@ -793,10 +779,10 @@ private fun InputBar(
 
     // One pill, as in most chat apps: + on the left, the text, then the mic and a round Send
     // (Stop while a reply is written). Tools that are on sit above the text as small chips.
+    // A tonal container, Material's way to set a surface apart, rather than an outline.
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(28.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column {
@@ -855,7 +841,7 @@ private fun InputBar(
                 )
                 if (!isGenerating) {
                     RoundIcon(R.drawable.ic_mic, stringResource(R.string.voice_input), onClick = startVoice)
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(4.dp))
                 }
                 AnimatedContent(targetState = isGenerating, label = "send") { generating ->
                     if (generating) {
@@ -887,12 +873,12 @@ private fun InputBar(
     }
 }
 
-/** A grey round button in the composer, the size of Send. */
+/** A standard icon button in the composer: Send is its only filled action. */
 @Composable
 private fun RoundIcon(icon: Int, label: String, onClick: () -> Unit) {
-    FilledTonalIconButton(
+    IconButton(
         onClick = onClick,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
         modifier = Modifier.size(SendSize),
     ) {
         Icon(painterResource(icon), label)
