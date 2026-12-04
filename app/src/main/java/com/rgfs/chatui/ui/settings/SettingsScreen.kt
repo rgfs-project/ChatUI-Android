@@ -1,5 +1,6 @@
 package com.rgfs.chatui.ui.settings
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.selection.toggleable
@@ -210,6 +211,8 @@ fun SettingsScreen(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = { SettingsTopBar(stringResource(R.string.settings), onBack, scrollBehavior) },
     ) { padding ->
+        var settingsQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+        androidx.compose.runtime.CompositionLocalProvider(LocalSettingsQuery provides settingsQuery) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 720.dp),
             contentPadding = PaddingValues(
@@ -227,6 +230,34 @@ fun SettingsScreen(
                     modifier = Modifier.padding(bottom = 16.dp),
                 )
                 androidx.compose.material3.Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).heightIn(min = 56.dp),
+                ) {
+                    Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = settingsQuery,
+                            onValueChange = { settingsQuery = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+                            decorationBox = { field ->
+                                Box(contentAlignment = Alignment.CenterStart) {
+                                    if (settingsQuery.isEmpty()) {
+                                        Text(stringResource(R.string.search_settings), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    field()
+                                }
+                            },
+                        )
+                        if (settingsQuery.isNotEmpty()) {
+                            IconButton(onClick = { settingsQuery = "" }) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search)) }
+                        }
+                    }
+                }
+                if (settingsQuery.isBlank()) androidx.compose.material3.Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -342,6 +373,7 @@ fun SettingsScreen(
                 SettingRow(stringResource(R.string.version_label), R.drawable.ic_info, value = version)
             }
         }
+        }
     }
 
     if (editClaude) {
@@ -390,7 +422,7 @@ fun SettingsScreen(
 }
 
 /** A ZIM file: its title and size, a switch for searching it, and ⋮ to open or remove it. */
-private fun SettingsGroupScope.LibraryRow(file: ZimEntity, onOpen: () -> Unit, onEnabledChange: (Boolean) -> Unit, onRemove: () -> Unit) = row { shapes ->
+private fun SettingsGroupScope.LibraryRow(file: ZimEntity, onOpen: () -> Unit, onEnabledChange: (Boolean) -> Unit, onRemove: () -> Unit) = row(file.title) { shapes ->
     var menu by remember { mutableStateOf(false) }
     val on = file.enabled && file.hasFullText
     SettingItem(

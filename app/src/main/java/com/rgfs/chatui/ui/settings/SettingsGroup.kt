@@ -66,10 +66,15 @@ private fun ColorScheme.isLight() = background.luminance() > 0.5f
 /** Collects a group's rows as it's built, so each can be given its place (first, middle, last). */
 internal class SettingsGroupScope {
     internal val rows = mutableListOf<@Composable (ListItemShapes) -> Unit>()
-    fun row(content: @Composable (shapes: ListItemShapes) -> Unit) {
+    internal val titles = mutableListOf<String?>()
+    fun row(title: String? = null, content: @Composable (shapes: ListItemShapes) -> Unit) {
+        titles += title
         rows += content
     }
 }
+
+/** What the settings search field currently asks for; blank shows everything. */
+internal val LocalSettingsQuery = androidx.compose.runtime.compositionLocalOf { "" }
 
 /**
  * A settings section as Material 3 Expressive's segmented list, as in the phone's own Settings: a
@@ -79,6 +84,14 @@ internal class SettingsGroupScope {
 internal fun LazyListScope.group(key: String, title: Int?, build: @Composable SettingsGroupScope.() -> Unit) {
     item(key = key) {
         Column {
+            val scope = SettingsGroupScope().apply { build() }
+            val query = LocalSettingsQuery.current.trim()
+            if (query.isNotEmpty()) {
+                val keep = scope.titles.indices.filter { scope.titles[it]?.contains(query, ignoreCase = true) == true }
+                val rows = keep.map { scope.rows[it] }
+                scope.rows.clear(); scope.rows.addAll(rows)
+            }
+            if (scope.rows.isEmpty()) return@Column
             if (title != null) {
                 Text(
                     stringResource(title),
@@ -89,7 +102,6 @@ internal fun LazyListScope.group(key: String, title: Int?, build: @Composable Se
             } else {
                 Box(Modifier.padding(top = 16.dp))
             }
-            val scope = SettingsGroupScope().apply { build() }
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap), modifier = Modifier.fillMaxWidth()) {
                 scope.rows.forEachIndexed { i, row ->
                     key(i) { row(ListItemDefaults.segmentedShapes(index = i, count = scope.rows.size)) }
@@ -109,7 +121,7 @@ internal fun SettingsGroupScope.SettingRow(
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
-) = row { shapes ->
+) = row(title) { shapes ->
     SettingItem(shapes, title, icon, value, valueColor, titleColor, enabled, onClick = onClick, trailing = trailing)
 }
 
@@ -213,7 +225,7 @@ internal fun SettingsGroupScope.SwitchRow(
     onChange: (Boolean) -> Unit,
     enabled: Boolean = true,
     value: String? = null,
-) = row { shapes ->
+) = row(title) { shapes ->
     SettingItem(shapes, title, icon, value = value, enabled = enabled, checked = checked, onCheckedChange = onChange) { SettingSwitch(checked, enabled) }
 }
 
@@ -225,7 +237,7 @@ internal fun <T> SettingsGroupScope.ChoiceRow(
     options: List<T>,
     label: @Composable (T) -> String,
     onSelect: (T) -> Unit,
-) = row { shapes ->
+) = row(title) { shapes ->
     var open by remember { mutableStateOf(false) }
     Box {
         SettingItem(shapes, title, icon, value = label(value), onClick = { open = true })

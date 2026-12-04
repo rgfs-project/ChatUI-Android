@@ -164,7 +164,6 @@ fun ChatScreen(
     var showContext by remember { mutableStateOf(false) }
     val speaker = rememberSpeaker()
     var voiceMode by rememberSaveable { mutableStateOf(false) }
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val scope = rememberCoroutineScope()
 
     // Follow a reply as it streams. Each new piece makes the list taller before it can scroll, so
@@ -207,7 +206,7 @@ fun ChatScreen(
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
       CompositionLocalProvider(LocalSpeaker provides speaker) {
         Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
+            Column(Modifier.fillMaxSize()) {
                 // Floating controls: sidebar at the start, the model in the middle, and a pill with
                 // New chat and a "..." menu at the end.
                 var moreOpen by remember { mutableStateOf(false) }

@@ -49,6 +49,7 @@
     <string name="expand_folder">Show chats in folder</string>
     <string name="collapse_folder">Hide chats in folder</string>
     <string name="settings">Settings</string>
+    <string name="search_settings">Search settings</string>
     <string name="settings_subtitle">Manage models, memory and how the app looks</string>
     <string name="more_options">More options</string>
     <string name="chat_options">Options for %1$s</string>
