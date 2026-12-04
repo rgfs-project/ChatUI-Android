@@ -177,9 +177,10 @@ fun ChatScreen(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val scope = rememberCoroutineScope()
 
-    // Follow a reply as it streams. Each new piece makes the list taller before it can scroll, so
-    // "is the list at the bottom" turns false mid-reply; following stops only when the user drags
-    // away, and starts again when they come back to the bottom or send a message.
+    // As in Gemini: a new message moves to the top of the screen and its reply writes itself in
+    // below. The list doesn't follow the reply past the bottom of the screen: scrolling a line at a
+    // time as text arrives makes the whole conversation jerk. A reply taller than the screen goes
+    // on below, and the jump-to-bottom button shows the way.
     val atBottom by remember { derivedStateOf { !listState.canScrollForward } }
     var follow by remember { mutableStateOf(true) }
     LaunchedEffect(listState) {
@@ -193,23 +194,17 @@ fun ChatScreen(
     LaunchedEffect(listState) {
         snapshotFlow { listState.canScrollForward }.collect { if (!it && !listState.isScrollInProgress) follow = true }
     }
-    // Text, thinking, sources and tool activity all make the last reply taller.
-    val lastMessage = state.messages.lastOrNull()
     val lastFromUser = state.messages.lastOrNull()?.role == Role.User
     LaunchedEffect(state.messages.size) {
         if (lastFromUser) follow = true
         if (state.messages.isNotEmpty() && follow) listState.scrollToEnd(animate = true)
-    }
-    LaunchedEffect(lastMessage) {
-        // Pinned without animation: a new animation per piece would cancel the last and stutter.
-        if (state.messages.isNotEmpty() && follow && !listState.isScrollInProgress) listState.scrollToEnd(animate = false)
     }
 
     // The newest exchange starts at the top of the screen: the last message is at least tall
     // enough to fill the screen below the user's message, so the end of the list is that message
     // at the top with the reply growing inside the space under it. The reply's own height never
     // goes into the sum, so a new line of text changes nothing until the reply outgrows the
-    // screen; from then on following the end keeps the newest text in view.
+    // screen; from then on it continues below the bottom of the screen.
     // Each message's natural height as last laid out, kept while it's scrolled out of view.
     val heights = remember { mutableStateMapOf<Long, Int>() }
     /** The offer to remember something, which can sit between the user's message and the reply. */

@@ -360,12 +360,14 @@ class ChatViewModelTest {
     fun finishedReply_keepsItsPlace_withoutBlinking() {
         waitFor { it.canSend }
         val seen = java.util.concurrent.CopyOnWriteArrayList<ChatUiState>()
-        val watch = scope.launch { vm.state.collect { seen += it } }
+        // Recording from the start, on the thread each state is made on.
+        val watch = scope.launch(Dispatchers.Unconfined, start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { vm.state.collect { seen += it } }
         engine.gate = CompletableDeferred()
         vm.send("Hi")
         val streamingKey = waitFor { it.messages.lastOrNull()?.text == "Hello" }.messages.last().key
         engine.gate!!.complete(Unit)
         val done = waitFor { s -> s.messages.size == 2 && s.messages[1].id > 0 && !s.isGenerating }
+        runBlocking { withTimeout(10_000) { while (seen.none { s -> s.messages.size == 2 && s.messages[1].id > 0 }) kotlinx.coroutines.delay(10) } }
         watch.cancel()
         // The saved reply takes the streamed one's place under the same key, so the list keeps the item.
         assertEquals(streamingKey, done.messages[1].key)

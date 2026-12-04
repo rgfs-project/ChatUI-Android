@@ -7,6 +7,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StreamFadeTest {
+    private fun dimmed(fade: StreamFade, rendered: String, source: String): List<Char> {
+        val out = fade.apply(AnnotatedString(rendered), source.length, Color.Black, source)
+        return out.spanStyles.filter { it.item.color.alpha < 1f }.flatMap { rendered.substring(it.start, it.end).toList() }
+    }
+
+    // A "**" closing a bold word arrives on its own. Only it is new; the word was already bright.
+    @Test fun closingMarkupDoesNotDimTheWordsBeforeIt() {
+        val old = "It is **Thursday"
+        val source = "$old**"
+        val fade = StreamFade(0)
+        fade.add(old.length, time = 0)
+        fade.add(source.length, time = 1_000)
+        fade.now = 1_000
+        // Rendered, the markup is gone: nothing the reader sees is new.
+        assertEquals(emptyList<Char>(), dimmed(fade, "It is Thursday", source))
+    }
+
+    @Test fun newWordsAfterMarkupAndLineBreaksAreTheOnlyDimOnes() {
+        val old = "Use `ls` to\nlist"
+        val source = "$old files"
+        val fade = StreamFade(0)
+        fade.add(old.length, time = 0)
+        fade.add(source.length, time = 1_000)
+        fade.now = 1_000
+        assertEquals(" files".trim().toList(), dimmed(fade, "Use ls to list files", source).filterNot { it == ' ' })
+    }
+
     @Test fun newChunkStartsDimAndBrightens() {
         val fade = StreamFade(0)
         fade.add(6, time = 1_000) // "Hello!"

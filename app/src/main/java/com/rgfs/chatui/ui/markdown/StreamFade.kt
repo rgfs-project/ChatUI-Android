@@ -66,34 +66,63 @@ class StreamFade internal constructor(initialLength: Int) {
 
     /**
      * Dims the newest characters of one rendered block whose text ends at [sourceEnd] in the
-     * source. Markdown drops its markup when rendered, so characters are matched to the source
-     * counting back from the block's end, where new text always arrives.
+     * source. Markdown drops its markup when rendered ("**", "`", list markers), so each rendered
+     * character is matched to its own character in [source], counting back from the block's end
+     * where new text arrives and skipping markup. Matching by position alone would pair the words
+     * before a just-closed "**" with the newest source characters and dim them again: flicker.
      */
-    internal fun apply(text: AnnotatedString, sourceEnd: Int, color: Color): AnnotatedString {
+    internal fun apply(text: AnnotatedString, sourceEnd: Int, color: Color, source: CharSequence? = null): AnnotatedString {
         val n = text.length
         // Trailing spaces or newlines in the block line up with nothing in the source.
         val visible = text.text.trimEnd().length
-        fun alpha(i: Int) = alphaAt(sourceEnd - (visible - i))
+        if (visible == 0) return text
+        val alphas = FloatArray(visible) { 1f }
+        var j = sourceEnd.coerceAtMost(source?.length ?: sourceEnd) // matches are searched before this
         var start = visible
-        while (start > 0 && alpha(start - 1) < 1f) start--
+        var i = visible - 1
+        while (i >= 0) {
+            val index = if (source == null) {
+                sourceEnd - (visible - i)
+            } else {
+                val c = text[i]
+                var k = j - 1
+                var skipped = 0
+                while (k >= 0 && skipped < MAX_MARKUP && !same(source[k], c)) {
+                    k--
+                    skipped++
+                }
+                if (k >= 0 && same(source[k], c)) k else j - 1
+            }
+            j = index.coerceAtLeast(0)
+            val a = alphaAt(index)
+            if (a >= 1f) break
+            alphas[i] = a
+            start = i
+            i--
+        }
         if (start == visible) return text
         return buildAnnotatedString {
             append(text)
-            var i = start
-            while (i < visible) {
-                val a = alpha(i)
-                var j = i + 1
-                while (j < visible && alpha(j) == a) j++
-                addStyle(SpanStyle(color = color.copy(alpha = color.alpha * a)), i, j)
-                i = j
+            var from = start
+            while (from < visible) {
+                val a = alphas[from]
+                var to = from + 1
+                while (to < visible && alphas[to] == a) to++
+                addStyle(SpanStyle(color = color.copy(alpha = color.alpha * a)), from, to)
+                from = to
             }
-            if (visible < n) addStyle(SpanStyle(color = color.copy(alpha = color.alpha * alpha(visible - 1))), visible, n)
+            if (visible < n) addStyle(SpanStyle(color = color.copy(alpha = color.alpha * alphas[visible - 1])), visible, n)
         }
     }
+
+    /** Rendered and source characters match; any whitespace matches any (soft line breaks render as spaces). */
+    private fun same(a: Char, b: Char) = a == b || a.isWhitespace() && b.isWhitespace()
 
     internal companion object {
         const val FADE_MS = 500L
         const val MIN_ALPHA = 0.25f
+        /** The most markup characters skipped between two rendered characters ("**", "](", "1. "). */
+        const val MAX_MARKUP = 8
     }
 }
 

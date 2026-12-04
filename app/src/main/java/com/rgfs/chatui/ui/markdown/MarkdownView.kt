@@ -94,14 +94,14 @@ fun MarkdownText(
         Blocks(blocks, style, onCitation, modifier)
     } else {
         val tails = remember(blocks) { sourceEnds(blocks, text) }
-        CompositionLocalProvider(LocalFade provides FadeContext(fade, tails, text.length)) {
+        CompositionLocalProvider(LocalFade provides FadeContext(fade, tails, text)) {
             Blocks(blocks, style, onCitation, modifier)
         }
     }
 }
 
 /** The stream's fade, where each text block ends in the source, and the source length. */
-private class FadeContext(val fade: StreamFade, val tails: Map<List<Inline>, Int>, val sourceLength: Int)
+private class FadeContext(val fade: StreamFade, val tails: Map<List<Inline>, Int>, val source: String)
 
 private val LocalFade = staticCompositionLocalOf<FadeContext?> { null }
 
@@ -157,7 +157,7 @@ private fun faded(text: AnnotatedString, content: List<Inline>, style: TextStyle
     val color = style.color.takeOrElse { LocalContentColor.current }
     // Reading the frame time redraws this block while its characters brighten.
     context.fade.now
-    return context.fade.apply(text, end, color)
+    return context.fade.apply(text, end, color, context.source)
 }
 
 @Composable

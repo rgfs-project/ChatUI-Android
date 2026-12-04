@@ -71,6 +71,7 @@ class StreamingFuzzTest {
             fade.now = random.nextLong(0, 3_000)
             val text = AnnotatedString("x".repeat(random.nextInt(0, 60)) + if (random.nextBoolean()) "\n " else "")
             fade.apply(text, sourceEnd = random.nextInt(-10, 200), color = Color.Black)
+            fade.apply(text, sourceEnd = random.nextInt(-10, 200), color = Color.Black, source = "x* `\n".repeat(random.nextInt(0, 30)))
             fade.alphaAt(random.nextInt(-100, 300))
             if (random.nextInt(10) == 0) fade.reset(random.nextInt(0, 20))
         }

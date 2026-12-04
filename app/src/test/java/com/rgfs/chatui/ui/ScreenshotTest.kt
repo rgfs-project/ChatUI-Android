@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -120,8 +121,9 @@ class ScreenshotTest {
         }
     }
 
-    // A streaming reply that grows past the screen stays in view, piece by piece.
-    @Test fun streamingReplyIsFollowed() {
+    // A streaming reply that grows past the screen goes on below it, as in Gemini: the question
+    // stays at the top, frame by frame, and the jump button leads to the newest text.
+    @Test fun longReplyGoesOnBelowWithoutMoving() {
         val question = Message(1, Role.User, "Tell me about Roman roads.")
         var state by mutableStateOf(ChatUiState(engine = ready, currentChatId = 1, messages = listOf(question)))
         compose.setContent {
@@ -129,13 +131,33 @@ class ScreenshotTest {
                 ChatScreen(state, showMenuButton = true, onMenu = {}, onNewChat = {}, onSetTemporary = {}, onSelectModel = {}, onSend = {}, onStop = {})
             }
         }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        fun top() = compose.onNodeWithText("Tell me about Roman roads.").fetchSemanticsNode().boundsInRoot.top
+        val tops = mutableListOf<Float>()
         var text = ""
-        for (i in 1..60) {
+        for (i in 1..40) {
             text += "Paragraph $i about Roman roads, their layers of gravel and stone, and the milestones along them.\n\n"
-            state = state.copy(messages = listOf(question, Message(2, Role.Assistant, text, streaming = true)))
-            compose.waitForIdle()
+            compose.runOnUiThread { state = state.copy(messages = listOf(question, Message(Long.MIN_VALUE, Role.Assistant, text, streaming = true, key = -9))) }
+            repeat(4) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                compose.mainClock.advanceTimeByFrame()
+                if (i > 2) tops += top()
+            }
         }
-        compose.onNodeWithText("Paragraph 60", substring = true).assertIsDisplayed()
+        compose.runOnUiThread { state = state.copy(messages = listOf(question, Message(2, Role.Assistant, text, key = -9))) }
+        repeat(30) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            compose.mainClock.advanceTimeByFrame()
+            tops += top()
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertTrue("question moved: ${tops.distinct()}", tops.distinct().size == 1)
+        compose.onNodeWithText("Paragraph 40", substring = true).assertIsNotDisplayed()
+        compose.onNodeWithContentDescription("Scroll to latest message").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Paragraph 40", substring = true).assertIsDisplayed()
     }
 
     // As in Gemini: a new message moves to the top of the screen and the reply streams in below
