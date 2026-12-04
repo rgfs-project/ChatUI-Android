@@ -8,6 +8,12 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.materialkolor.PaletteStyle
@@ -34,6 +40,18 @@ fun ChatUITheme(
         }
         darkTheme -> BrandDark
         else -> BrandLight
+    }
+    // Status and navigation bar icons follow the app's theme, not the phone's: dark icons on a
+    // light app even when the phone is in dark mode, and the other way round.
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = view.context.findActivity()?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme
+            }
+        }
     }
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
@@ -63,3 +81,9 @@ private val BrandDark = dynamicColorScheme(
     style = PaletteStyle.TonalSpot,
     specVersion = ColorSpec.SpecVersion.SPEC_2025,
 )
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}

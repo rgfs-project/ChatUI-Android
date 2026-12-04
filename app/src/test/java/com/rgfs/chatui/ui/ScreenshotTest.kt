@@ -175,6 +175,37 @@ class ScreenshotTest {
         compose.onNodeWithText("Fair enough", substring = true).assertIsDisplayed()
     }
 
+    // Streaming state changes the screen must survive: a reply regenerated (text gets shorter),
+    // chats switched mid-reply, everything cleared, a message deleted, and very fast pieces.
+    @Test fun streamingSurvivesStateChanges() {
+        var state by mutableStateOf(ChatUiState(engine = ready, currentChatId = 1))
+        compose.setContent {
+            ChatUITheme(themeMode = ThemeMode.Light, dynamicColor = false) {
+                ChatScreen(state, showMenuButton = true, onMenu = {}, onNewChat = {}, onSetTemporary = {}, onSelectModel = {}, onSend = {}, onStop = {})
+            }
+        }
+        val q = Message(1, Role.User, "Explain **sushi**")
+        var text = ""
+        for (i in 1..40) {
+            text += listOf("Sushi ", "is **rice** ", "`code` ", "\n\n- item ", "| a | b |\n", "```kotlin\nval x = 1", "\n```\n", "[1] ").random()
+            state = state.copy(messages = listOf(q, Message(2, Role.Assistant, text, streaming = true)))
+            if (i % 3 == 0) compose.waitForIdle()
+        }
+        // Regenerated: the reply starts again, shorter.
+        state = state.copy(messages = listOf(q, Message(2, Role.Assistant, "Again", streaming = true)))
+        compose.waitForIdle()
+        // Another chat opened mid-reply, then an empty new chat, then back with the reply gone.
+        state = state.copy(currentChatId = 2, messages = conversation.messages)
+        compose.waitForIdle()
+        state = state.copy(currentChatId = null, messages = emptyList())
+        compose.waitForIdle()
+        state = state.copy(currentChatId = 1, messages = listOf(q))
+        compose.waitForIdle()
+        state = state.copy(messages = listOf(q, Message(3, Role.Assistant, "Done.", streaming = false)))
+        compose.waitForIdle()
+        compose.onNodeWithText("Done.").assertIsDisplayed()
+    }
+
     @Test fun chat_light() { chat(false, conversation); compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_light.png") }
     @Test fun chat_dark() { chat(true, conversation); compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_dark.png") }
     @Test fun empty_light() { chat(false, ChatUiState(engine = ready)); compose.onRoot().captureRoboImage("build/outputs/roborazzi/empty_light.png") }
