@@ -58,6 +58,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.graphics.takeOrElse
 import com.rgfs.chatui.R
 import com.rgfs.chatui.markdown.Alignment as ColumnAlignment
 import com.rgfs.chatui.markdown.Block
@@ -82,9 +86,78 @@ fun MarkdownText(
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodyLarge,
     onCitation: (Int) -> Unit = {},
+    /** Fades in newly streamed text; null shows it all at once. */
+    fade: StreamFade? = null,
 ) {
     val blocks = remember(text) { Markdown.parse(text) }
-    Blocks(blocks, style, onCitation, modifier)
+    if (fade == null) {
+        Blocks(blocks, style, onCitation, modifier)
+    } else {
+        val tails = remember(blocks) { sourceEnds(blocks, text) }
+        CompositionLocalProvider(LocalFade provides FadeContext(fade, tails, text.length)) {
+            Blocks(blocks, style, onCitation, modifier)
+        }
+    }
+}
+
+/** The stream's fade, where each text block ends in the source, and the source length. */
+private class FadeContext(val fade: StreamFade, val tails: Map<List<Inline>, Int>, val sourceLength: Int)
+
+private val LocalFade = staticCompositionLocalOf<FadeContext?> { null }
+
+/**
+ * For each paragraph and heading, keyed by identity, where its text ends in [source]: found by
+ * looking for the block's last few characters, working back from the end, so the markup between
+ * blocks doesn't shift which characters fade.
+ */
+private fun sourceEnds(blocks: List<Block>, source: String): Map<List<Inline>, Int> {
+    val leaves = ArrayList<List<Inline>>()
+    fun walk(items: List<Block>) {
+        for (block in items) when (block) {
+            is Block.Heading -> leaves += block.content
+            is Block.Paragraph -> leaves += block.content
+            is Block.ListBlock -> block.items.forEach { walk(it.blocks) }
+            is Block.Quote -> walk(block.blocks)
+            else -> Unit
+        }
+    }
+    walk(blocks)
+    val result = java.util.IdentityHashMap<List<Inline>, Int>()
+    var limit = source.length
+    for (leaf in leaves.asReversed()) {
+        val plain = buildString { leaf.appendPlain(this) }.trimEnd()
+        val tail = plain.takeLast(8)
+        val found = if (tail.isEmpty()) -1 else source.lastIndexOf(tail, (limit - tail.length).coerceAtLeast(0))
+        val end = if (found >= 0) found + tail.length else limit
+        result[leaf] = end
+        limit = (end - plain.length).coerceAtLeast(0)
+    }
+    return result
+}
+
+/** The plain text [inlines] render, as they append below. */
+private fun List<Inline>.appendPlain(out: StringBuilder) {
+    for (inline in this) when (inline) {
+        is Inline.Text -> out.append(inline.text)
+        is Inline.Code -> out.append(' ').append(inline.text).append(' ')
+        is Inline.Strong -> inline.content.appendPlain(out)
+        is Inline.Emphasis -> inline.content.appendPlain(out)
+        is Inline.Strike -> inline.content.appendPlain(out)
+        is Inline.Link -> inline.content.appendPlain(out)
+        is Inline.Citation -> out.append("[${inline.number}]")
+        Inline.LineBreak -> out.append('\n')
+    }
+}
+
+/** Dims this block's newest characters while the reply streams. */
+@Composable
+private fun faded(text: AnnotatedString, content: List<Inline>, style: TextStyle): AnnotatedString {
+    val context = LocalFade.current ?: return text
+    val end = context.tails[content] ?: return text
+    val color = style.color.takeOrElse { LocalContentColor.current }
+    // Reading the frame time redraws this block while its characters brighten.
+    context.fade.now
+    return context.fade.apply(text, end, color)
 }
 
 @Composable
@@ -106,12 +179,12 @@ private fun BlockView(block: Block, style: TextStyle, onCitation: (Int) -> Unit)
                 else -> type.titleSmall
             }.copy(fontWeight = FontWeight.Medium)
             Text(
-                inlines(block.content, onCitation),
+                faded(inlines(block.content, onCitation), block.content, headingStyle),
                 style = headingStyle,
                 modifier = Modifier.padding(top = if (block.level <= 2) 8.dp else 4.dp).semantics { heading() },
             )
         }
-        is Block.Paragraph -> Text(inlines(block.content, onCitation), style = style)
+        is Block.Paragraph -> Text(faded(inlines(block.content, onCitation), block.content, style), style = style)
         is Block.ListBlock -> ListView(block, style, onCitation)
         is Block.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
             Box(

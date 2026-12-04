@@ -66,6 +66,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import org.junit.Rule
 import org.junit.Test
+import org.junit.Assert.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -134,6 +135,44 @@ class ScreenshotTest {
             compose.waitForIdle()
         }
         compose.onNodeWithText("Paragraph 60", substring = true).assertIsDisplayed()
+    }
+
+    // As in Gemini: a new message moves to the top of the screen and the reply streams in below
+    // it, its newest words dim and brightening.
+    @Test fun newExchangeStartsAtTop() {
+        val earlier = conversation.messages
+        var state by mutableStateOf(conversation)
+        compose.setContent {
+            ChatUITheme(themeMode = ThemeMode.Light, dynamicColor = false) {
+                ChatScreen(state, showMenuButton = true, onMenu = {}, onNewChat = {}, onSetTemporary = {}, onSelectModel = {}, onSend = {}, onStop = {})
+            }
+        }
+        compose.waitForIdle()
+        val question = Message(100, Role.User, "Not much")
+        state = state.copy(messages = earlier + question + Message(101, Role.Assistant, "", streaming = true))
+        compose.waitForIdle()
+        state = state.copy(messages = earlier + question + Message(101, Role.Assistant, "Fair enough! Sometimes it's nice to just take it easy.", streaming = true))
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { state = state.copy(
+            messages = earlier + question + Message(
+                101,
+                Role.Assistant,
+                "Fair enough! Sometimes it's nice to just take it easy.\n\nIf you feel like chatting later, working through a puzzle, or just passing the time, I'm right here.",
+                streaming = true,
+            ),
+        ) }
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        // A few frames in: the new paragraph is still dim, partway to full.
+        repeat(10) { compose.mainClock.advanceTimeByFrame() }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/streaming_fade.png")
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        // The question sits near the top, under the top bar, with the reply below it.
+        val top = compose.onNodeWithText("Not much").fetchSemanticsNode().boundsInRoot.top
+        val height = compose.onRoot().fetchSemanticsNode().boundsInRoot.height
+        assertTrue("question at $top of $height", top < height * 0.25f)
+        compose.onNodeWithText("Fair enough", substring = true).assertIsDisplayed()
     }
 
     @Test fun chat_light() { chat(false, conversation); compose.onRoot().captureRoboImage("build/outputs/roborazzi/chat_light.png") }

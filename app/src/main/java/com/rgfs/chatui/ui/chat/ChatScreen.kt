@@ -48,6 +48,13 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.rgfs.chatui.ui.markdown.rememberStreamFade
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -195,6 +202,40 @@ fun ChatScreen(
         if (state.messages.isNotEmpty() && follow && !listState.isScrollInProgress) listState.scrollToEnd(animate = false)
     }
 
+    // The newest exchange starts at the top of the screen: a blank space after the last reply
+    // fills the rest of the screen, so the end of the list is the user's message at the top with
+    // the reply growing below it. Once the reply is taller than the screen the space is gone, and
+    // following the end keeps the newest text in view.
+    // Each message's height as last laid out, kept while it's scrolled out of view.
+    val heights = remember { mutableStateMapOf<Long, Int>() }
+    var tailHeight by remember { mutableIntStateOf(0) }
+    val messages by rememberUpdatedState(state.messages)
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val from = messages.indexOfLast { it.role == Role.User }
+            if (from < 0) {
+                0
+            } else {
+                val info = listState.layoutInfo
+                val turn = messages.subList(from, messages.size)
+                val content = turn.sumOf { heights[it.id] ?: 0 } + info.mainAxisItemSpacing * turn.size
+                val available = info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding
+                (available - content).coerceAtLeast(0)
+            }
+        }.collect { height ->
+            val grew = height > tailHeight
+            tailHeight = height
+            // A new message made room: slide it up to the top. Shrinking as the reply grows
+            // leaves the end where it was, so nothing needs to move.
+            if (grew && follow && !listState.isScrollInProgress) {
+                withFrameNanos { }
+                listState.scrollToEnd(animate = true)
+            }
+            // The reply may have grown while that ran, when following skips its own scroll.
+            if (follow && listState.canScrollForward && !listState.isScrollInProgress) listState.scrollToEnd(animate = false)
+        }
+    }
+
     // The composer floats over the list. Its height (keyboard, navigation bar and up to six lines of
     // text included) becomes the list's bottom padding, so it never covers the last message.
     val density = LocalDensity.current
@@ -279,7 +320,12 @@ fun ChatScreen(
                         }
                         state.messages.forEachIndexed { i, message ->
                             item(key = message.id) {
-                                Box(ReadingWidth) {
+                                // New messages fade in; nothing slides, so following isn't disturbed.
+                                Box(
+                                    ReadingWidth
+                                        .animateItem(fadeInSpec = tween(300), placementSpec = null, fadeOutSpec = null)
+                                        .onSizeChanged { heights[message.id] = it.height },
+                                ) {
                                     when (message.role) {
                                         Role.User -> UserMessage(message, canEdit = state.canEdit(message), onEdit = { onEdit(message.id, it) })
                                         Role.Assistant -> AssistantMessage(
@@ -300,6 +346,7 @@ fun ChatScreen(
                                 item(key = "summarized") { Box(ReadingWidth) { SummarizedDivider { showContext = true } } }
                             }
                         }
+                        item(key = TailKey) { Spacer(Modifier.height(with(density) { tailHeight.toDp() })) }
                     }
                 }
             }
@@ -384,6 +431,9 @@ private suspend fun LazyListState.scrollToEnd(animate: Boolean) {
     if (last < 0) return
     if (animate) animateScrollToItem(last, Int.MAX_VALUE / 2) else scrollToItem(last, Int.MAX_VALUE / 2)
 }
+
+/** The blank space after the last reply that lets the newest exchange start at the top. */
+private const val TailKey = "tail"
 
 /** Keeps lines readable on tablets and foldables; phones use the full width. */
 internal val MaxContentWidth = 768.dp
@@ -581,6 +631,8 @@ private fun TemporaryNotice() {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AssistantMessage(message: Message, canRegenerate: Boolean, onRegenerate: () -> Unit, onOpenSource: (Source) -> Unit) {
+    // Each streamed chunk shows dim and brightens; text already there when this appears shows at once.
+    val fade = rememberStreamFade(message.text)
     Column(Modifier.fillMaxWidth()) {
         if (message.thought != null) ThoughtSection(message)
         if (message.activity.isNotEmpty()) ActivityRows(message.activity)
@@ -589,14 +641,18 @@ private fun AssistantMessage(message: Message, canRegenerate: Boolean, onRegener
             label = "waiting",
         ) { waiting ->
             if (waiting) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LoadingIndicator(Modifier.size(40.dp))
-                    Spacer(Modifier.size(8.dp))
-                    Text(
-                        stringResource(if (message.searching) R.string.searching_library else R.string.thinking),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                // A small loader where the reply will start, until its first words arrive.
+                val thinking = stringResource(R.string.thinking)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics { contentDescription = thinking }) {
+                    LoadingIndicator(Modifier.size(32.dp))
+                    if (message.searching) {
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            stringResource(R.string.searching_library),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             } else {
                 Column(Modifier.fillMaxWidth()) {
@@ -605,6 +661,7 @@ private fun AssistantMessage(message: Message, canRegenerate: Boolean, onRegener
                             message.text,
                             modifier = Modifier.fillMaxWidth(),
                             onCitation = { n -> message.sources.getOrNull(n - 1)?.let(onOpenSource) },
+                            fade = fade,
                         )
                     }
                     if (message.attachments.isNotEmpty()) {
