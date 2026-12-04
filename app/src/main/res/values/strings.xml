@@ -152,7 +152,7 @@
     <!-- Memory -->
     <string name="remember_suggestion">Remember “%1$s”</string>
     <string name="memory">Memory</string>
-    <string name="memory_summary">What the model knows about you in every chat</string>
+    <string name="memory_summary">What the model knows about you</string>
     <string name="use_memory">Use memory</string>
     <string name="use_memory_summary">Not used in temporary chats.</string>
     <string name="memory_empty">Nothing saved yet</string>
@@ -193,7 +193,7 @@
     <string name="delete_file_title">Delete “%1$s”?</string>
     <string name="delete_file_body">It’s removed from its chat too.</string>
     <string name="go_to_chat">Go to chat</string>
-    <string name="files_summary">Attached files and files replies created</string>
+    <string name="files_summary">Attached and created files</string>
     <string name="benchmark">Benchmark</string>
     <string name="benchmark_summary">Time the loaded model and compare models</string>
     <string name="benchmark_intro">Times the loaded model. Takes about a minute.</string>
@@ -259,4 +259,13 @@
     <string name="mute">Mute</string>
     <string name="unmute">Unmute</string>
     <string name="end_voice">End voice mode</string>
+    <string name="settings_subtitle">Manage models, memory and how the app looks</string>
+    <string name="search_settings">Search settings</string>
+    <string name="use_online">Use online features</string>
+    <string name="use_online_summary">Off means the app never uses the internet</string>
+    <string name="settings_your_data">Your data</string>
+    <string name="settings_models">Models</string>
+    <string name="no_settings_found">No settings match \"%1$s\"</string>
+    <string name="all_chats">All</string>
+    <string name="no_pinned">Pinned chats show here. Long-press a chat to pin it.</string>
 </resources>

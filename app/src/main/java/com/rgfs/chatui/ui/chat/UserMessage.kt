@@ -68,10 +68,10 @@ internal fun UserMessage(message: Message, canEdit: Boolean = false, onEdit: (St
                 Box(Modifier.padding(start = 48.dp)) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = MaterialTheme.shapes.extraLarge,
+                        shape = BubbleShape,
                         modifier = Modifier
-                            .widthIn(max = 320.dp)
-                            .clip(MaterialTheme.shapes.extraLarge)
+                            .widthIn(max = 300.dp)
+                            .clip(BubbleShape)
                             .combinedClickable(
                                 onClickLabel = options,
                                 onLongClickLabel = options,
@@ -146,3 +146,6 @@ private fun EditMessage(initial: String, onCancel: () -> Unit, onSend: (String) 
         }
     }
 }
+
+/** The user's message: a 24dp-rounded bubble on surface container high. */
+private val BubbleShape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)

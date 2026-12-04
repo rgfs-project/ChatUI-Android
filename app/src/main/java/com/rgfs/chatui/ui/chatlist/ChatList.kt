@@ -1,5 +1,10 @@
 package com.rgfs.chatui.ui.chatlist
 
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import com.rgfs.chatui.ui.components.SearchPill
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.IconButtonDefaults
@@ -126,54 +131,16 @@ fun ChatList(
     LaunchedEffect(search) { snapshotFlow { search.text.toString() }.collect(actions::onQueryChange) }
     val query = search.text.toString()
 
-    var searching by rememberSaveable { mutableStateOf(false) }
-    Column(modifier.width(320.dp).fillMaxHeight()) {
-        // The app's name and a round search button; search opens a field in their place.
+    var pinnedOnly by rememberSaveable { mutableStateOf(false) }
+    Column(modifier.width(320.dp).fillMaxHeight().padding(top = 8.dp)) {
+        // Material's search bar, always there, then filter chips for all chats or pinned ones.
+        SearchPill(search, stringResource(R.string.search_chats), Modifier.padding(start = RowInset, end = RowInset, bottom = 8.dp))
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = RowInset + ContentStart, end = RowInset),
-            verticalAlignment = Alignment.CenterVertically,
+            Modifier.fillMaxWidth().padding(start = RowInset, end = RowInset, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (searching) {
-                val focus = remember { FocusRequester() }
-                val keyboard = LocalSoftwareKeyboardController.current
-                // Focus alone doesn't always raise the keyboard (inside a sliding drawer especially),
-                // so ask for it too, once the field is laid out.
-                LaunchedEffect(Unit) {
-                    withFrameNanos { }
-                    focus.requestFocus()
-                    keyboard?.show()
-                }
-                BasicTextField(
-                    state = search,
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    onKeyboardAction = { keyboard?.hide() },
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.weight(1f).focusRequester(focus),
-                    decorator = { field ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (search.text.isEmpty()) {
-                                Text(stringResource(R.string.search_chats), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            field()
-                        }
-                    },
-                )
-                RoundButton(R.drawable.ic_close, stringResource(R.string.clear_search)) {
-                    search.clearText()
-                    keyboard?.hide()
-                    searching = false
-                }
-            } else {
-                Text(
-                    stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                RoundButton(R.drawable.ic_search, stringResource(R.string.search_chats)) { searching = true }
-            }
+            FilterChoice(stringResource(R.string.all_chats), selected = !pinnedOnly) { pinnedOnly = false }
+            FilterChoice(stringResource(R.string.pinned), selected = pinnedOnly) { pinnedOnly = true }
         }
 
         // The list scrolls above a fixed footer, so no chat ever hides behind the bottom buttons.
@@ -183,26 +150,34 @@ fun ChatList(
                 return@LazyColumn
             }
 
-            item(key = "files") {
-                ListRow(selected = false, onClick = actions::onOpenFiles, icon = R.drawable.ic_folder_open) {
-                    Text(stringResource(R.string.files))
+            val pinned = chats.filter { it.pinned }
+            if (pinnedOnly) {
+                if (pinned.isEmpty()) {
+                    item(key = "nopinned") {
+                        Text(
+                            stringResource(R.string.no_pinned),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = RowInset + ContentStart, vertical = 16.dp),
+                        )
+                    }
                 }
-            }
-            item(key = "memory") {
-                ListRow(selected = false, onClick = actions::onOpenMemory, icon = R.drawable.ic_bookmark_add) {
-                    Text(stringResource(R.string.memory))
-                }
+                items(pinned, key = { "p${it.id}" }) { ChatRow(it, it.id == currentChatId, folders, actions, generating = it.id == generatingChatId) }
+                return@LazyColumn
             }
 
-            val pinned = chats.filter { it.pinned }
+            // Sections after the first are set off by a divider, as in Material's navigation drawer.
+            var first = true
+            fun divided(): Boolean = !first.also { first = false }
+
             if (pinned.isNotEmpty()) {
-                sectionHeader("pinned", isCollapsed("pinned"), { toggle("pinned") }) { stringResource(R.string.pinned) }
+                sectionHeader("pinned", isCollapsed("pinned"), { toggle("pinned") }, divider = divided()) { stringResource(R.string.pinned) }
                 if (!isCollapsed("pinned")) {
                     items(pinned, key = { "p${it.id}" }) { ChatRow(it, it.id == currentChatId, folders, actions, generating = it.id == generatingChatId) }
                 }
             }
 
-            sectionHeader("folders", isCollapsed("folders"), { toggle("folders") }, action = {
+            sectionHeader("folders", isCollapsed("folders"), { toggle("folders") }, divider = divided(), action = {
                 // Sized and colored to match the section label, not the rows; still a 48dp target.
                 IconButton(onClick = { actions.onShowDialog(ChatListDialog.NewFolder()) }) {
                     Icon(
@@ -226,7 +201,7 @@ fun ChatList(
 
             groups.forEach { (group, inGroup) ->
                 val key = group.toString()
-                sectionHeader(key, isCollapsed(key), { toggle(key) }) { group.label() }
+                sectionHeader(key, isCollapsed(key), { toggle(key) }, divider = divided()) { group.label() }
                 if (!isCollapsed(key)) {
                     items(inGroup, key = { "r${it.id}" }) { ChatRow(it, it.id == currentChatId, folders, actions, generating = it.id == generatingChatId) }
                 }
@@ -250,6 +225,21 @@ fun ChatList(
             }
         }
     }
+}
+
+/** One of the filter chips under the search bar; the chosen one shows a tick. */
+@Composable
+private fun FilterChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        leadingIcon = if (selected) {
+            { Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+        } else {
+            null
+        },
+    )
 }
 
 /** A standard icon button, as in Material's top app bars. */
@@ -320,10 +310,17 @@ private fun LazyListScope.sectionHeader(
     key: String,
     collapsed: Boolean,
     onToggle: () -> Unit,
+    divider: Boolean = false,
     action: (@Composable () -> Unit)? = null,
     label: @Composable () -> String,
 ) {
     item(key = "h$key") {
+        if (divider) {
+            HorizontalDivider(
+                Modifier.padding(start = RowInset + ContentStart, end = RowInset + ContentStart, top = 8.dp),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+        }
         val rotation by animateFloatAsState(if (collapsed) -90f else 0f, label = "chevron")
         val text = label()
         val state = stringResource(if (collapsed) R.string.collapsed else R.string.expanded)
@@ -373,6 +370,7 @@ private fun ChatRow(
             selected = selected,
             onClick = { actions.onOpenChat(chat.id) },
             onLongClick = { menu = true },
+            icon = R.drawable.ic_chat_bubble,
             indent = indent,
             interactionSource = interaction,
             // The options button shows on the open chat and on a hovered or focused row, so mouse
@@ -392,7 +390,8 @@ private fun ChatRow(
                 { GeneratingDot() }
             } else null,
         ) {
-            Text(chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Navigation drawer labels: 14sp label large.
+            Text(chat.title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         ActionMenu(
             expanded = menu,
@@ -443,6 +442,7 @@ private fun FolderRow(folder: FolderEntity, expanded: Boolean, onToggle: () -> U
             selected = false,
             onClick = onToggle,
             onLongClick = { menu = true },
+            icon = R.drawable.ic_folder_open,
             trailing = {
                 Icon(
                     painterResource(if (expanded) R.drawable.ic_keyboard_arrow_down else R.drawable.ic_keyboard_arrow_right),
@@ -453,7 +453,7 @@ private fun FolderRow(folder: FolderEntity, expanded: Boolean, onToggle: () -> U
                 )
             },
         ) {
-            Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(folder.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         ActionMenu(
             expanded = menu,

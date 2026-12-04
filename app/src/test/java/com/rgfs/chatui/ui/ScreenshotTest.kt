@@ -48,6 +48,7 @@ import com.rgfs.chatui.data.ZimEntity
 import com.rgfs.chatui.data.FactEntity
 import com.rgfs.chatui.ledger.LedgerSnapshot
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performScrollToNode
 import com.rgfs.chatui.ui.chat.ChatUiState
 import com.rgfs.chatui.ui.chat.Message
@@ -183,7 +184,8 @@ class ScreenshotTest {
 
     @Test fun chatList_search() {
         list(listOf(SearchHit(2, "Sourdough starter smells like acetone", "…My starter smells like acetone, is that normal?")))
-        compose.onNodeWithContentDescription("Search chats").performClick()
+        // The search bar is always there; tapping it focuses the field.
+        compose.onNode(hasSetTextAction()).performClick()
         compose.waitForIdle()
         compose.onNode(hasSetTextAction()).assertIsFocused()
         compose.onNode(hasSetTextAction()).performTextInput("aceton")
@@ -520,13 +522,13 @@ class TabletScreenshotTest {
         compose.onNodeWithContentDescription("Settings").performClick()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/settings.png")
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Add library file"))
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Add library file"))
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/settings_long_chats.png")
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Online features"))
-        compose.onNodeWithText("Online features").performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Use online features"))
+        compose.onNodeWithText("Use online features").performClick()
         // The setting is saved on another thread; the rows appear once it's back.
-        compose.waitUntil(10_000) { runCatching { compose.onNode(hasScrollAction()).performScrollToNode(hasText("Wi-Fi only downloads")) }.isSuccess }
+        compose.waitUntil(10_000) { runCatching { compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Wi-Fi only downloads")) }.isSuccess }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/settings_online.png")
         // Settings outlive the test; leave the app offline as it starts.
@@ -537,7 +539,7 @@ class TabletScreenshotTest {
             memory.remember("I'm vegetarian.")
             memory.remember("I prefer metric units.")
         }
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Memory"))
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Memory"))
         compose.onNodeWithText("Memory").performClick()
         compose.waitUntilAtLeastOneExists(hasText("I'm vegetarian."), timeoutMillis = 10_000)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/memory.png")

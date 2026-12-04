@@ -74,7 +74,7 @@ fun MemoryScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
             }
             group("saved", R.string.memory_saved) {
                 memories.forEach { memory ->
-                    row { shapes ->
+                    row(memory.text) { shapes ->
                         SettingItem(shapes, memory.text, onClick = { editing = memory }) {
                             IconButton(onClick = { viewModel.forget(memory.id) }) {
                                 Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.forget))

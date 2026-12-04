@@ -287,13 +287,13 @@ private fun ChatRoute(
     if (expanded) {
         val permanentState = rememberWideNavigationRailState(initialValue = WideNavigationRailValue.Expanded)
         Row(Modifier.fillMaxSize()) {
-            WideNavigationRail(state = permanentState) { chatList() }
+            WideNavigationRail(state = permanentState, colors = railColors()) { chatList() }
             chat(Modifier.weight(1f))
         }
     } else {
         Box(Modifier.fillMaxSize()) {
             chat(Modifier.fillMaxSize())
-            ModalWideNavigationRail(state = railState, hideOnCollapse = true) { chatList() }
+            ModalWideNavigationRail(state = railState, hideOnCollapse = true, colors = railColors()) { chatList() }
         }
     }
 
@@ -316,3 +316,10 @@ internal fun launchOrSay(open: () -> Unit, say: (String) -> Unit, missing: Strin
         say("Couldn't open it: ${e.message ?: e.javaClass.simpleName}")
     }
 }
+
+/** The sidebar sits on surface container low, a step off the chat's surface. */
+@androidx.compose.runtime.Composable
+private fun railColors() = androidx.compose.material3.WideNavigationRailDefaults.colors(
+    containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
+    modalContainerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
+)

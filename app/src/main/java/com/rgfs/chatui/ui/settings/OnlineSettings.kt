@@ -52,7 +52,7 @@ class OnlineActions(
  */
 internal fun LazyListScope.onlineSection(state: OnlineState, actions: OnlineActions) {
     group("online", R.string.settings_online) {
-        SwitchRow(stringResource(R.string.online), R.drawable.ic_language, state.online, actions.setOnline)
+        // The switch itself is the highlighted card at the top of Settings.
         if (!state.online) return@group
         SettingRow(
             title = stringResource(R.string.claude),

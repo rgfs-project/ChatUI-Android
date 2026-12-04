@@ -1,6 +1,15 @@
 package com.rgfs.chatui.ui.settings
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.material3.TopAppBar
+import com.rgfs.chatui.ui.components.SearchPill
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.RowScope
@@ -188,7 +197,6 @@ fun SettingsScreen(
     val pickLibrary = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::addLibrary)
     }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var confirmDeleteAll by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val version = remember {
@@ -203,13 +211,22 @@ fun SettingsScreen(
             viewModel.libraryError.value = null
         }
     }
+    val listState = rememberLazyListState()
+    val search = rememberTextFieldState()
+    val query = search.text.toString().trim()
     Scaffold(
         containerColor = settingsPageColor(),
         snackbarHost = { SnackbarHost(snackbar) },
-        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = { SettingsTopBar(stringResource(R.string.settings), onBack, scrollBehavior) },
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            // The large title is part of the page; once it scrolls away, the bar names the page.
+            val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+            SettingsBackBar(stringResource(R.string.settings), showTitle = scrolled, onBack = onBack)
+        },
     ) { padding ->
+        CompositionLocalProvider(LocalSettingsQuery provides query) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 720.dp),
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -218,51 +235,31 @@ fun SettingsScreen(
                 bottom = padding.calculateBottomPadding() + 24.dp,
             ),
         ) {
-            group("appearance", R.string.settings_appearance) {
-                ChoiceRow(
-                    title = stringResource(R.string.theme),
-                    icon = R.drawable.ic_dark_mode,
-                    value = settings.themeMode,
-                    options = ThemeMode.entries,
-                    label = {
-                        stringResource(
-                            when (it) {
-                                ThemeMode.System -> R.string.theme_system
-                                ThemeMode.Light -> R.string.theme_light
-                                ThemeMode.Dark -> R.string.theme_dark
-                            },
-                        )
-                    },
-                    onSelect = { viewModel.setThemeMode(it) },
-                )
-                val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                SwitchRow(stringResource(R.string.dynamic_color), R.drawable.ic_palette, settings.dynamicColor && supported, { viewModel.setDynamicColor(it) }, enabled = supported)
+            pageHeader(R.string.settings, R.string.settings_subtitle)
+            item(key = "search") { SearchPill(search, stringResource(R.string.search_settings), Modifier.padding(bottom = 12.dp)) }
+
+            val onlineTitle = context.getString(R.string.use_online)
+            if (query.isEmpty() || onlineTitle.contains(query, ignoreCase = true)) {
+                item(key = "online") {
+                    HighlightSwitch(onlineTitle, stringResource(R.string.use_online_summary), settings.online) { viewModel.setOnline(it) }
+                }
             }
 
-            group("model", R.string.settings_model) {
-                SwitchRow(stringResource(R.string.use_gpu), R.drawable.ic_memory, settings.useGpu, { viewModel.setUseGpu(it) })
-                SwitchRow(stringResource(R.string.use_tools), R.drawable.ic_build, settings.useTools, { viewModel.setUseTools(it) })
-                SettingRow(stringResource(R.string.benchmark), R.drawable.ic_speed, onClick = onOpenBenchmark)
+            group("yourData", R.string.settings_your_data) {
+                SettingRow(stringResource(R.string.memory), R.drawable.ic_bookmark_add, value = stringResource(R.string.memory_summary), onClick = onOpenMemory)
+                SettingRow(stringResource(R.string.files), R.drawable.ic_folder_open, value = stringResource(R.string.files_summary), onClick = onOpenFiles)
+                SettingRow(
+                    stringResource(R.string.delete_all_chats),
+                    R.drawable.ic_delete_forever,
+                    titleColor = MaterialTheme.colorScheme.error,
+                    onClick = { confirmDeleteAll = true },
+                )
             }
 
-            group("longChats", R.string.settings_long_chats) {
-                ChoiceRow(
-                    title = stringResource(R.string.context_size),
-                    icon = R.drawable.ic_data_usage,
-                    value = settings.contextTokens,
-                    options = Settings.CONTEXT_SIZES,
-                    label = { stringResource(R.string.context_size_value, it / 1024) },
-                    onSelect = { viewModel.setContextTokens(it) },
-                )
-                SwitchRow(stringResource(R.string.auto_summarize), R.drawable.ic_compress, settings.autoCompact, { viewModel.setAutoCompact(it) })
-                ChoiceRow(
-                    title = stringResource(R.string.recent_kept),
-                    icon = R.drawable.ic_notes,
-                    value = settings.recentExchanges,
-                    options = Settings.RECENT_EXCHANGES,
-                    label = { stringResource(R.string.recent_kept_value, it) },
-                    onSelect = { viewModel.setRecentExchanges(it) },
-                )
+            group("model", R.string.settings_models) {
+                SwitchRow(stringResource(R.string.use_gpu), R.drawable.ic_memory, settings.useGpu, { viewModel.setUseGpu(it) }, value = stringResource(R.string.use_gpu_summary))
+                SwitchRow(stringResource(R.string.use_tools), R.drawable.ic_build, settings.useTools, { viewModel.setUseTools(it) }, value = stringResource(R.string.use_tools_summary))
+                SettingRow(stringResource(R.string.benchmark), R.drawable.ic_speed, value = stringResource(R.string.benchmark_summary), onClick = onOpenBenchmark)
             }
 
             group("library", R.string.settings_library) {
@@ -292,14 +289,51 @@ fun SettingsScreen(
                 }
             }
 
-            group("chats", R.string.settings_chats) {
-                SettingRow(stringResource(R.string.memory), R.drawable.ic_bookmark_add, onClick = onOpenMemory)
-                SettingRow(stringResource(R.string.files), R.drawable.ic_folder_open, onClick = onOpenFiles)
-                SettingRow(
-                    stringResource(R.string.delete_all_chats),
-                    R.drawable.ic_delete_forever,
-                    titleColor = MaterialTheme.colorScheme.error,
-                    onClick = { confirmDeleteAll = true },
+            group("appearance", R.string.settings_appearance) {
+                ChoiceRow(
+                    title = stringResource(R.string.theme),
+                    icon = R.drawable.ic_dark_mode,
+                    value = settings.themeMode,
+                    options = ThemeMode.entries,
+                    label = {
+                        stringResource(
+                            when (it) {
+                                ThemeMode.System -> R.string.theme_system
+                                ThemeMode.Light -> R.string.theme_light
+                                ThemeMode.Dark -> R.string.theme_dark
+                            },
+                        )
+                    },
+                    onSelect = { viewModel.setThemeMode(it) },
+                )
+                val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                SwitchRow(
+                    stringResource(R.string.dynamic_color),
+                    R.drawable.ic_palette,
+                    settings.dynamicColor && supported,
+                    { viewModel.setDynamicColor(it) },
+                    enabled = supported,
+                    value = stringResource(R.string.dynamic_color_summary),
+                )
+            }
+
+            group("longChats", R.string.settings_long_chats) {
+                ChoiceRow(
+                    title = stringResource(R.string.context_size),
+                    icon = R.drawable.ic_data_usage,
+                    value = settings.contextTokens,
+                    options = Settings.CONTEXT_SIZES,
+                    label = { stringResource(R.string.context_size_value, it / 1024) },
+                    onSelect = { viewModel.setContextTokens(it) },
+                )
+                SwitchRow(stringResource(R.string.auto_summarize), R.drawable.ic_compress, settings.autoCompact, { viewModel.setAutoCompact(it) })
+                ChoiceRow(
+                    title = stringResource(R.string.recent_kept),
+                    icon = R.drawable.ic_notes,
+                    value = settings.recentExchanges,
+                    options = Settings.RECENT_EXCHANGES,
+                    label = { stringResource(R.string.recent_kept_value, it) },
+                    onSelect = { viewModel.setRecentExchanges(it) },
                 )
             }
 
@@ -318,6 +352,7 @@ fun SettingsScreen(
             group("about", R.string.settings_about) {
                 SettingRow(stringResource(R.string.version_label), R.drawable.ic_info, value = version)
             }
+        }
         }
     }
 
@@ -367,7 +402,7 @@ fun SettingsScreen(
 }
 
 /** A ZIM file: its title and size, a switch for searching it, and ⋮ to open or remove it. */
-private fun SettingsGroupScope.LibraryRow(file: ZimEntity, onOpen: () -> Unit, onEnabledChange: (Boolean) -> Unit, onRemove: () -> Unit) = row { shapes ->
+private fun SettingsGroupScope.LibraryRow(file: ZimEntity, onOpen: () -> Unit, onEnabledChange: (Boolean) -> Unit, onRemove: () -> Unit) = row(file.title) { shapes ->
     var menu by remember { mutableStateOf(false) }
     val on = file.enabled && file.hasFullText
     SettingItem(
@@ -414,16 +449,34 @@ internal fun SettingsTopBar(
     LargeTopAppBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = {
-            FilledTonalIconButton(
-                onClick = onBack,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = settingsCardColor()),
-                modifier = Modifier.padding(start = 8.dp, end = 8.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
-            }
+            BackButton(onBack)
         },
         actions = actions,
         scrollBehavior = scrollBehavior,
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = page, scrolledContainerColor = page),
+    )
+}
+
+/** The round tonal back button at the top of every Settings page. */
+@Composable
+internal fun BackButton(onBack: () -> Unit) {
+    FilledTonalIconButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp, end = 8.dp)) {
+        Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
+    }
+}
+
+/** A page's top bar when the large title is in the page itself: the back button, and the title once scrolled. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SettingsBackBar(title: String, showTitle: Boolean, onBack: () -> Unit) {
+    val page = settingsPageColor()
+    TopAppBar(
+        title = {
+            AnimatedVisibility(showTitle, enter = fadeIn(), exit = fadeOut()) {
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        navigationIcon = { BackButton(onBack) },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = page, scrolledContainerColor = page),
     )
 }

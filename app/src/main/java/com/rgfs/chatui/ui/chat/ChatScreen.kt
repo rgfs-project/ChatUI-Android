@@ -212,12 +212,18 @@ fun ChatScreen(
                     title = { ModelPicker(state, onSelectModel, onAddModel) },
                     navigationIcon = {
                         if (showMenuButton) {
-                            IconButton(onClick = onMenu) {
-                                Icon(painterResource(R.drawable.ic_menu), stringResource(R.string.menu))
+                            // A raised round button, so it reads as a control over the conversation.
+                            FloatingControl(CircleShape, Modifier.padding(start = 12.dp)) {
+                                IconButton(onClick = onMenu) {
+                                    Icon(painterResource(R.drawable.ic_menu), stringResource(R.string.menu))
+                                }
                             }
                         }
                     },
                     actions = {
+                      // The chat's actions share one raised pill.
+                      FloatingControl(CircleShape, Modifier.padding(end = 12.dp)) {
+                      Row(verticalAlignment = Alignment.CenterVertically) {
                         if (state.messages.isEmpty()) {
                             // A new chat can be made temporary before the first message. The tooltip
                             // names the icon on long-press and hover.
@@ -247,6 +253,8 @@ fun ChatScreen(
                                 }
                             }
                         }
+                      }
+                      }
                     },
                     scrollBehavior = scrollBehavior,
                 )
@@ -347,7 +355,7 @@ fun ChatScreen(
                     web = if (state.online) state.webSearch else null,
                     onSetWeb = onSetWeb,
                     onVoiceMode = { voiceMode = true },
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).widthIn(max = MaxContentWidth),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp).widthIn(max = MaxContentWidth),
                 )
             }
         }
@@ -395,7 +403,7 @@ private fun ModelPicker(state: ChatUiState, onSelectModel: (LocalModel) -> Unit,
             Column {
                 Text(
                     current?.name ?: stringResource(R.string.no_model),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -415,9 +423,9 @@ private fun ModelPicker(state: ChatUiState, onSelectModel: (LocalModel) -> Unit,
                 }
             }
             Icon(
-                painterResource(R.drawable.ic_keyboard_arrow_down),
+                painterResource(R.drawable.ic_arrow_drop_down),
                 contentDescription = stringResource(R.string.choose_model),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
         DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
@@ -782,7 +790,8 @@ private fun InputBar(
     // A tonal container, Material's way to set a surface apart, rather than an outline.
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(32.dp),
+        shadowElevation = 2.dp,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column {
@@ -802,7 +811,7 @@ private fun InputBar(
                 }
             }
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().padding(8.dp),
                 // Everything on one centre line: +, the text, the mic and Send.
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -845,15 +854,15 @@ private fun InputBar(
                 }
                 AnimatedContent(targetState = isGenerating, label = "send") { generating ->
                     if (generating) {
-                        FilledIconButton(onClick = onStop, modifier = Modifier.size(SendSize)) {
+                        FilledTonalIconButton(onClick = onStop, modifier = Modifier.size(SendSize)) {
                             Icon(painterResource(R.drawable.ic_stop), stringResource(R.string.stop))
                         }
                     } else if (!hasText && onVoiceMode != null) {
-                        FilledIconButton(onClick = onVoiceMode, enabled = canSend, modifier = Modifier.size(SendSize)) {
+                        FilledTonalIconButton(onClick = onVoiceMode, enabled = canSend, modifier = Modifier.size(SendSize)) {
                             Icon(painterResource(R.drawable.ic_graphic_eq), stringResource(R.string.voice_mode))
                         }
                     } else {
-                        FilledIconButton(
+                        FilledTonalIconButton(
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                                 onSend(text.text.toString())
@@ -864,13 +873,19 @@ private fun InputBar(
                             enabled = hasText && canSend && !attaching,
                             modifier = Modifier.size(SendSize),
                         ) {
-                            Icon(painterResource(R.drawable.ic_send), stringResource(R.string.send))
+                            Icon(painterResource(R.drawable.ic_arrow_forward), stringResource(R.string.send))
                         }
                     }
                 }
             }
         }
     }
+}
+
+/** A control raised over the conversation: surface container high with a soft shadow. */
+@Composable
+private fun FloatingControl(shape: androidx.compose.ui.graphics.Shape, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = shape, shadowElevation = 2.dp, modifier = modifier, content = content)
 }
 
 /** A standard icon button in the composer: Send is its only filled action. */
