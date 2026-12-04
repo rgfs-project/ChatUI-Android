@@ -194,7 +194,14 @@ private data class Session(
 }
 
 /** The reply being written, and the chat it belongs to. */
-private data class Streaming(val message: Message, val chatId: Long?, val temporaryToken: Long?, val savedId: Long? = null) {
+private data class Streaming(
+    val message: Message,
+    val chatId: Long?,
+    val temporaryToken: Long?,
+    val savedId: Long? = null,
+    /** While the reply is saved: the messages saved before it, so its saved copy is the new one. */
+    val savedBefore: Set<Long>? = null,
+) {
     fun belongsTo(s: Session) = if (temporaryToken != null) s.temporary && s.token == temporaryToken else !s.temporary && s.chatId == chatId
 }
 
@@ -261,15 +268,22 @@ class ChatViewModel(
         val (memories, dismissed, pendingFiles, attachingCount) = memoryParts
         val s = parts.session
         val contextTokens = (model.engine as? EngineState.Ready)?.contextTokens ?: settings.contextTokens
+        val reply = parts.streaming
+        // The saved copy of the reply being saved can arrive before its id is known: it's the new one.
+        val savedCopy = reply?.savedBefore?.let { before -> parts.saved.lastOrNull { it.role == Role.Assistant && it.id !in before } }
         val base = if (s.temporary) {
             s.temporaryMessages
         } else {
-            parts.saved.map { m -> replyKeys[m.id]?.let { m.copy(key = it) } ?: m }
+            parts.saved.map { m ->
+                when {
+                    m.id == savedCopy?.id -> m.copy(key = reply.message.key)
+                    else -> replyKeys[m.id]?.let { m.copy(key = it) } ?: m
+                }
+            }
         }
-        val reply = parts.streaming
         val here = reply?.belongsTo(s) == true
         // A finished reply stays on screen until its saved copy takes its place, never neither.
-        val handedOver = reply != null && base.any { it.key == reply.message.key || it.id == reply.savedId }
+        val handedOver = reply != null && (savedCopy != null || base.any { it.key == reply.message.key || it.id == reply.savedId })
         ChatUiState(
             messages = base + listOfNotNull(reply?.message?.takeIf { here && !handedOver }),
             title = parts.title,
@@ -623,7 +637,8 @@ class ChatViewModel(
         val done = reply.copy(streaming = false, searching = false, thought = thought)
         if (!owner.temporary && owner.chatId != null) {
             // Shown as finished while it's saved; the saved copy replaces it under the same key.
-            streaming.value = current.copy(message = done)
+            val before = repository.messages(owner.chatId).first().map { it.id }.toSet()
+            streaming.value = current.copy(message = done, savedBefore = before)
             val id = try {
                 repository.addMessage(
                     owner.chatId, "assistant", reply.text,
@@ -635,7 +650,7 @@ class ChatViewModel(
                 throw e
             }
             replyKeys[id] = reply.key
-            streaming.value = current.copy(message = done, savedId = id)
+            streaming.value = current.copy(message = done, savedId = id, savedBefore = before)
             attachments.save(id, reply.attachments)
             if (session.value.chatId == owner.chatId && !session.value.temporary) {
                 withTimeoutOrNull(2_000) { savedMessages.first { list -> list.any { it.id == id } } }

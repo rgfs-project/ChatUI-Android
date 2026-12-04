@@ -67,6 +67,7 @@ import androidx.compose.ui.test.assertIsFocused
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -215,6 +216,27 @@ class ScreenshotTest {
         assertTrue("question moved (settled at $settled): $moved", moved.isEmpty())
         val height = compose.onRoot().fetchSemanticsNode().boundsInRoot.height
         assertTrue("question at $settled of $height", settled < height * 0.25f)
+    }
+
+    // A reply taller than the screen: its actions appearing at the end don't push the text up.
+    @Test fun finishingALongReplyMovesNothing() {
+        val question = Message(1, Role.User, "Tell me about Roman roads.")
+        var text = ""
+        for (i in 1..30) text += "Paragraph $i about Roman roads, their layers of gravel and stone.\n\n"
+        text += "The last paragraph."
+        var state by mutableStateOf(ChatUiState(engine = ready, currentChatId = 1, messages = listOf(question, Message(Long.MIN_VALUE, Role.Assistant, text, streaming = true, key = -3))))
+        compose.setContent {
+            ChatUITheme(themeMode = ThemeMode.Light, dynamicColor = false) {
+                ChatScreen(state, showMenuButton = true, onMenu = {}, onNewChat = {}, onSetTemporary = {}, onSelectModel = {}, onSend = {}, onStop = {})
+            }
+        }
+        compose.waitForIdle()
+        fun lastTop() = compose.onNodeWithText("The last paragraph.").fetchSemanticsNode().boundsInRoot.top
+        val before = lastTop()
+        state = state.copy(messages = listOf(question, Message(2, Role.Assistant, text, key = -3)))
+        compose.waitForIdle()
+        assertEquals(before, lastTop(), 1f)
+        compose.onNodeWithContentDescription("Copy").assertIsDisplayed()
     }
 
     // Streaming state changes the screen must survive: a reply regenerated (text gets shorter),

@@ -671,14 +671,25 @@ private fun AssistantMessage(message: Message, canRegenerate: Boolean, onRegener
                     if (message.sources.isNotEmpty() && message.text.isNotEmpty()) {
                         SourceChips(message.sources, onOpenSource)
                     }
-                    if (!message.streaming) {
-                        ReplyActions(message, canRegenerate, onRegenerate)
+                    // The actions' row is there from the first words, empty while the reply streams,
+                    // so the buttons fading in at the end move nothing on screen.
+                    Box(Modifier.heightIn(min = ReplyActionsHeight)) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = !message.streaming,
+                            enter = androidx.compose.animation.fadeIn(tween(250)),
+                            exit = androidx.compose.animation.fadeOut(tween(0)),
+                        ) {
+                            ReplyActions(message, canRegenerate, onRegenerate)
+                        }
                     }
                 }
             }
         }
     }
 }
+
+/** An icon button's touch target: the height of the row of actions under a reply. */
+private val ReplyActionsHeight = 48.dp
 
 /** Offers to remember something the user said about themselves. Nothing is saved without a tap. */
 @Composable
