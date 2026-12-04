@@ -77,11 +77,13 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
         }
         var modelLimit = 0
         var hasVision = false
+        var hasAudio = false
         val supportsThinking = try {
             ModelInfo.from(model.path).use { info ->
                 val llm = info as? ModelInfo.Llm
                 modelLimit = llm?.let { runCatching { it.maxContextTokens() }.getOrNull() } ?: 0
                 hasVision = runCatching { info.inputModalities().vision }.getOrDefault(false)
+                hasAudio = runCatching { info.inputModalities().audio }.getOrDefault(false)
                 llm?.supportsThinking() == true
             }
         } catch (e: CancellationException) {
@@ -94,10 +96,12 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
         runCatching { ExperimentalFlags.enableBenchmark = true }
         this@LiteRtEngine.contextTokens = if (modelLimit > 0) minOf(contextTokens, modelLimit) else contextTokens
         var lastError: Throwable? = null
-        // With vision first when the model has it; if its encoder won't load, text alone is still useful.
+        // With vision and hearing first when the model has them; if an encoder won't load (or
+        // there isn't memory for it), the model without it is still useful.
+        val senses = listOf(hasVision to hasAudio, hasVision to false, false to false).distinct()
         val attempts = (if (preferGpu) listOf(Backend.Gpu, Backend.Cpu) else listOf(Backend.Cpu))
-            .flatMap { backend -> if (hasVision) listOf(backend to true, backend to false) else listOf(backend to false) }
-        for ((backend, vision) in attempts) {
+            .flatMap { backend -> senses.map { (vision, audio) -> Triple(backend, vision, audio) } }
+        for ((backend, vision, audio) in attempts) {
             try {
                 val chosen = if (backend == Backend.Gpu) LiteRtBackend.GPU() else LiteRtBackend.CPU()
                 val candidate = Engine(
@@ -105,6 +109,8 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
                         modelPath = model.path,
                         backend = chosen,
                         visionBackend = if (vision) (if (backend == Backend.Gpu) LiteRtBackend.GPU() else LiteRtBackend.CPU()) else null,
+                        // The audio encoder runs on the CPU, as in Google's own on-device samples.
+                        audioBackend = if (audio) LiteRtBackend.CPU() else null,
                         maxNumTokens = this@LiteRtEngine.contextTokens,
                         maxNumImages = if (vision) MAX_IMAGES else null,
                         // Compiled GPU programs are cached here, which makes the next load faster.
@@ -113,7 +119,7 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
                 )
                 candidate.initialize()
                 engine = candidate
-                _state.value = EngineState.Ready(model, backend, supportsThinking, this@LiteRtEngine.contextTokens, supportsImages = vision)
+                _state.value = EngineState.Ready(model, backend, supportsThinking, this@LiteRtEngine.contextTokens, supportsImages = vision, supportsAudio = audio)
                 return@withContext
             } catch (e: CancellationException) {
                 throw e
@@ -237,6 +243,33 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
         answer.toString()
     }
 
+    override suspend fun transcribe(wav: ByteArray): String = withContext(native) {
+        val ready = _state.value as? EngineState.Ready ?: error("No model is loaded.")
+        check(ready.supportsAudio) { "This model can't hear." }
+        val loaded = engine ?: error("No model is loaded.")
+        // One conversation at a time: the chat's own is rebuilt for its next reply.
+        closeConversation()
+        val oneShot = loaded.createConversation(
+            ConversationConfig(
+                samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0),
+                maxOutputToken = TRANSCRIPT_MAX_TOKENS,
+            ),
+        )
+        val text = StringBuilder()
+        var finished = false
+        try {
+            oneShot.sendMessageAsync(
+                Contents.of(listOf(Content.AudioBytes(wav), Content.Text(TRANSCRIBE_PROMPT))),
+                thinkingConfig = if (ready.supportsThinking) ThinkingConfig(enableThinking = false) else null,
+            ).collect { text.append(it.toString()) }
+            finished = true
+        } finally {
+            if (!finished) runCatching { oneShot.cancelProcess() }
+            runCatching { oneShot.close() }
+        }
+        Transcript.clean(text.toString())
+    }
+
     private fun conversationFor(system: String?, history: List<Turn>, sampling: Sampling?, tools: Toolbox?): Conversation {
         val key = ConversationKey(system, history, sampling, tools.names())
         conversation?.let { if (key == conversationKey && it.isAlive) return it }
@@ -295,6 +328,11 @@ class LiteRtEngine(private val cacheDir: File) : LlmEngine {
 
     companion object {
         private const val MIN_BUDGET_TOKENS = 256
+
+        /** A 30-second recording is a few hundred words at most. */
+        private const val TRANSCRIPT_MAX_TOKENS = 512
+        private const val TRANSCRIBE_PROMPT =
+            "Transcribe this audio exactly, in the language spoken. Reply with only the words spoken, nothing else."
 
         /** Images per message; more would crowd out the rest of a small context window. */
         const val MAX_IMAGES = 4

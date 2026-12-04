@@ -280,6 +280,7 @@ private fun ChatRoute(
                 onRemovePending = viewModel::removePending,
                 onShowError = viewModel::showError,
                 onSetWeb = { viewModel.setWebSearch(it) },
+                onTranscribe = viewModel::transcribe,
             )
         }
     }

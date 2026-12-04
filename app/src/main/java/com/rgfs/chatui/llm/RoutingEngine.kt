@@ -56,6 +56,8 @@ class RoutingEngine(
     override suspend fun complete(system: String, prompt: String, maxOutputTokens: Int, sampling: Sampling?): String =
         current.value.complete(system, prompt, maxOutputTokens, sampling)
 
+    override suspend fun transcribe(wav: ByteArray): String = current.value.transcribe(wav)
+
     companion object {
         const val CLAUDE = "claude:"
         const val SERVER = "server:"

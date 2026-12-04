@@ -53,10 +53,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.rgfs.chatui.R
+import com.rgfs.chatui.voice.Recorder
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Speech to text with Android's own recognizer, on the device where the phone has it (Android 12+
- * with an offline model), otherwise the phone's default recognizer asked to prefer offline.
+ * with an offline model), otherwise the phone's default recognizer asked to prefer offline. Phones
+ * with no recognizer at all record the microphone and hand the audio to [transcriber], the loaded
+ * model, when it can hear.
  */
 class VoiceInput(private val context: Context) : RecognitionListener {
     var listening by mutableStateOf(false)
@@ -73,16 +81,24 @@ class VoiceInput(private val context: Context) : RecognitionListener {
     var onResult: (String) -> Unit = {}
     var onError: (String) -> Unit = {}
 
+    /** Turns recorded speech (WAV) into text, or null when the loaded model can't hear. */
+    var transcriber: (suspend (ByteArray) -> String)? = null
+
     private var recognizer: SpeechRecognizer? = null
+    private val scope = MainScope()
+    private var recorder: Recorder? = null
+    private var recording: Job? = null
 
     val available: Boolean
         get() = SpeechRecognizer.isRecognitionAvailable(context) ||
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(context) ||
+            transcriber != null
 
     fun start() {
         if (listening) return
         val r = recognizer ?: create() ?: run {
-            onError(context.getString(R.string.voice_unavailable))
+            val transcribe = transcriber
+            if (transcribe != null) record(transcribe) else onError(context.getString(R.string.voice_unavailable))
             return
         }
         recognizer = r
@@ -97,13 +113,50 @@ class VoiceInput(private val context: Context) : RecognitionListener {
         )
     }
 
+    /** Records until the speaker pauses, then has the model write down what was said. */
+    private fun record(transcribe: suspend (ByteArray) -> String) {
+        val rec = Recorder()
+        recorder = rec
+        partial = ""
+        level = 0f
+        listening = true
+        recording = scope.launch {
+            try {
+                val wav = rec.record(onLevel = { level = it })
+                recorder = null
+                if (wav == null) {
+                    listening = false
+                    return@launch
+                }
+                partial = context.getString(R.string.transcribing)
+                val text = transcribe(wav)
+                listening = false
+                partial = ""
+                if (text.isNotBlank()) onResult(text)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                listening = false
+                partial = ""
+                onError(e.message ?: context.getString(R.string.voice_failed))
+            } finally {
+                recorder = null
+                level = 0f
+            }
+        }
+    }
+
     /** Stops listening and keeps what was heard. */
     fun stop() {
         recognizer?.stopListening()
+        recorder?.stop()
     }
 
     fun cancel() {
         recognizer?.cancel()
+        recording?.cancel()
+        recording = null
+        recorder = null
         listening = false
         partial = ""
     }
@@ -111,6 +164,7 @@ class VoiceInput(private val context: Context) : RecognitionListener {
     fun destroy() {
         recognizer?.destroy()
         recognizer = null
+        scope.cancel()
         listening = false
     }
 
@@ -168,13 +222,18 @@ class VoiceInput(private val context: Context) : RecognitionListener {
 
 /** A [VoiceInput] tied to the screen; asks for the microphone the first time. */
 @Composable
-internal fun rememberVoiceInput(onResult: (String) -> Unit, onError: (String) -> Unit): Pair<VoiceInput, () -> Unit> {
+internal fun rememberVoiceInput(
+    onResult: (String) -> Unit,
+    onError: (String) -> Unit,
+    transcriber: (suspend (ByteArray) -> String)? = null,
+): Pair<VoiceInput, () -> Unit> {
     val context = LocalContext.current
     val voice = remember { VoiceInput(context.applicationContext) }
     val result by rememberUpdatedState(onResult)
     val error by rememberUpdatedState(onError)
     voice.onResult = { result(it) }
     voice.onError = { error(it) }
+    voice.transcriber = transcriber
     DisposableEffect(voice) { onDispose { voice.destroy() } }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) voice.start() else error(context.getString(R.string.voice_permission))

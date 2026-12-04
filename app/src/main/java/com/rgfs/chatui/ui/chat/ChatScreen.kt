@@ -166,7 +166,10 @@ fun ChatScreen(
     onRemovePending: (Long) -> Unit = {},
     onShowError: (String) -> Unit = {},
     onSetWeb: (Boolean) -> Unit = {},
+    /** Writes down recorded speech with the loaded model, on phones without a speech recognizer. */
+    onTranscribe: suspend (ByteArray) -> String = { throw UnsupportedOperationException() },
 ) {
+    val transcriber = if (state.supportsAudio) onTranscribe else null
     val listState = rememberLazyListState()
     var showContext by remember { mutableStateOf(false) }
     val speaker = rememberSpeaker()
@@ -402,6 +405,7 @@ fun ChatScreen(
                     web = if (state.online) state.webSearch else null,
                     onSetWeb = onSetWeb,
                     onVoiceMode = { voiceMode = true },
+                    transcriber = transcriber,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp).widthIn(max = MaxContentWidth),
                 )
             }
@@ -420,6 +424,7 @@ fun ChatScreen(
                 onSend = onSend,
                 onStop = onStop,
                 onClose = { voiceMode = false },
+                transcriber = transcriber,
             )
         }
     }
@@ -827,6 +832,7 @@ private fun InputBar(
     onSetWeb: (Boolean) -> Unit = {},
     /** Opens hands-free voice mode; shown in place of Send while there's nothing typed. */
     onVoiceMode: (() -> Unit)? = null,
+    transcriber: (suspend (ByteArray) -> String)? = null,
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -839,6 +845,7 @@ private fun InputBar(
             text.setTextAndPlaceCursorAtEnd(if (before.isBlank()) heard else before.trimEnd() + " " + heard)
         },
         onError = onShowError,
+        transcriber = transcriber,
     )
     val attachLabel = stringResource(R.string.attach)
 

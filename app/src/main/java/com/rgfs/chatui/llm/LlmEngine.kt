@@ -68,6 +68,8 @@ sealed interface EngineState {
         val contextTokens: Int,
         /** The model can see images (its vision encoder loaded). */
         val supportsImages: Boolean = false,
+        /** The model can hear (its audio encoder loaded), so it can turn speech into text. */
+        val supportsAudio: Boolean = false,
     ) : EngineState
     data class Failed(val model: LocalModel, val reason: String) : EngineState
 }
@@ -102,6 +104,12 @@ interface LlmEngine {
      * think. Cancelling stops the model.
      */
     suspend fun complete(system: String, prompt: String, maxOutputTokens: Int, sampling: Sampling? = null): String
+
+    /**
+     * Writes down the words spoken in [wav] (16 kHz mono WAV), for voice input on phones without
+     * Android's speech recognition. Only when the loaded model [EngineState.Ready.supportsAudio].
+     */
+    suspend fun transcribe(wav: ByteArray): String = throw UnsupportedOperationException("This model can't hear.")
 
     /** Speeds measured during the last reply, or null if the engine can't tell. */
     val lastStats: GenerationStats? get() = null

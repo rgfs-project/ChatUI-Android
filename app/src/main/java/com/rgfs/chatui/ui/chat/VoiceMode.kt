@@ -88,6 +88,7 @@ internal fun VoiceMode(
     onSend: (String) -> Unit,
     onStop: () -> Unit,
     onClose: () -> Unit,
+    transcriber: (suspend (ByteArray) -> String)? = null,
 ) {
     val speaker = LocalSpeaker.current
     var phase by remember { mutableStateOf(VoicePhase.Listening) }
@@ -109,6 +110,7 @@ internal fun VoiceMode(
             error = it
             phase = VoicePhase.Paused
         },
+        transcriber = transcriber,
     )
 
     fun close() {

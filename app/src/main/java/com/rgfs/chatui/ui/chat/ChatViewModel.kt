@@ -139,6 +139,9 @@ data class ChatUiState(
     /** The loaded model can see images. */
     val supportsImages: Boolean get() = (engine as? EngineState.Ready)?.supportsImages == true
 
+    /** The loaded model can hear, so it can stand in for a missing speech recognizer. */
+    val supportsAudio: Boolean get() = (engine as? EngineState.Ready)?.supportsAudio == true
+
     /** The Library chip shows once a library can be searched. */
     val hasLibrary: Boolean get() = libraries.any { it.enabled && it.hasFullText }
 
@@ -613,6 +616,14 @@ class ChatViewModel(
                 it.copy(temporaryMessages = it.temporaryMessages + reply.copy(id = tempIds--, streaming = false, searching = false, thought = thought))
             }
         }
+    }
+
+    /** Writes down recorded speech (WAV) with the loaded model. */
+    suspend fun transcribe(wav: ByteArray): String {
+        val current = state.value
+        // The model handles one conversation at a time; transcribing would cut a reply short.
+        if (current.isGenerating || current.busyElsewhere || current.compacting) error("Wait for the reply to finish, then try again.")
+        return engine.transcribe(wav)
     }
 
     fun stop() {
