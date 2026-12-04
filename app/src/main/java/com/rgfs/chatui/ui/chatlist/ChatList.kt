@@ -12,6 +12,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
@@ -126,23 +128,20 @@ fun ChatList(
     LaunchedEffect(search) { snapshotFlow { search.text.toString() }.collect(actions::onQueryChange) }
     val query = search.text.toString()
 
-    var searching by rememberSaveable { mutableStateOf(false) }
     Column(modifier.width(320.dp).fillMaxHeight()) {
-        // The app's name and a round search button; search opens a field in their place.
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = RowInset + ContentStart, end = RowInset),
-            verticalAlignment = Alignment.CenterVertically,
+        // Search pill: search icon at the start, nothing at the end until there is text to clear.
+        val keyboard = LocalSoftwareKeyboardController.current
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = androidx.compose.foundation.shape.CircleShape,
+            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 56.dp),
         ) {
-            if (searching) {
-                val focus = remember { FocusRequester() }
-                val keyboard = LocalSoftwareKeyboardController.current
-                // Focus alone doesn't always raise the keyboard (inside a sliding drawer especially),
-                // so ask for it too, once the field is laid out.
-                LaunchedEffect(Unit) {
-                    withFrameNanos { }
-                    focus.requestFocus()
-                    keyboard?.show()
-                }
+            Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painterResource(R.drawable.ic_search),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 BasicTextField(
                     state = search,
                     lineLimits = TextFieldLineLimits.SingleLine,
@@ -150,7 +149,7 @@ fun ChatList(
                     onKeyboardAction = { keyboard?.hide() },
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.weight(1f).focusRequester(focus),
+                    modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
                     decorator = { field ->
                         Box(contentAlignment = Alignment.CenterStart) {
                             if (search.text.isEmpty()) {
@@ -160,18 +159,12 @@ fun ChatList(
                         }
                     },
                 )
-                RoundButton(R.drawable.ic_close, stringResource(R.string.clear_search)) {
-                    search.clearText()
-                    keyboard?.hide()
-                    searching = false
+                if (search.text.isNotEmpty()) {
+                    RoundButton(R.drawable.ic_close, stringResource(R.string.clear_search)) {
+                        search.clearText()
+                        keyboard?.hide()
+                    }
                 }
-            } else {
-                Text(
-                    stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.weight(1f),
-                )
-                RoundButton(R.drawable.ic_search, stringResource(R.string.search_chats)) { searching = true }
             }
         }
 
