@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.rgfs.chatui.ui.settings
 
 import androidx.compose.foundation.background
@@ -27,6 +29,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ListItemShapes
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.key
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,15 +61,20 @@ internal fun settingsCardColor(): Color =
 
 private fun ColorScheme.isLight() = background.luminance() > 0.5f
 
-/** Outer corners of a group; the rows inside are cards of their own with small corners. */
-private val GroupShape = RoundedCornerShape(24.dp)
-private val RowShape = RoundedCornerShape(4.dp)
+/** Collects a group's rows as it's built, so each can be given its place (first, middle, last). */
+internal class SettingsGroupScope {
+    internal val rows = mutableListOf<@Composable (ListItemShapes) -> Unit>()
+    fun row(content: @Composable (shapes: ListItemShapes) -> Unit) {
+        rows += content
+    }
+}
 
 /**
- * A settings section laid out like the phone's own Settings: a small accent title, then one card per
- * row with a thin gap between, rounded large at the ends of the group and small in between.
+ * A settings section as Material 3 Expressive's segmented list, as in the phone's own Settings: a
+ * small accent title, then one rounded item per row with a thin gap between, large corners at the
+ * ends of the group and small ones in between.
  */
-internal fun LazyListScope.group(key: String, title: Int?, rows: @Composable ColumnScope.() -> Unit) {
+internal fun LazyListScope.group(key: String, title: Int?, build: @Composable SettingsGroupScope.() -> Unit) {
     item(key = key) {
         Column {
             if (title != null) {
@@ -74,18 +87,18 @@ internal fun LazyListScope.group(key: String, title: Int?, rows: @Composable Col
             } else {
                 Box(Modifier.padding(top = 16.dp))
             }
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.fillMaxWidth().clip(GroupShape),
-                content = rows,
-            )
+            val scope = SettingsGroupScope().apply { build() }
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap), modifier = Modifier.fillMaxWidth()) {
+                scope.rows.forEachIndexed { i, row ->
+                    key(i) { row(ListItemDefaults.segmentedShapes(index = i, count = scope.rows.size)) }
+                }
+            }
         }
     }
 }
 
-/** One card: icon, title with an optional short summary under it, then an optional control. */
-@Composable
-internal fun SettingRow(
+/** One row: icon, title with an optional short value under it, then an optional control. */
+internal fun SettingsGroupScope.SettingRow(
     title: String,
     icon: Int? = null,
     value: String? = null,
@@ -93,49 +106,85 @@ internal fun SettingRow(
     titleColor: Color = Color.Unspecified,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+) = row { shapes ->
+    SettingItem(shapes, title, icon, value, valueColor, titleColor, enabled, onClick = onClick, trailing = trailing)
+}
+
+/**
+ * The official segmented list item, in its plain, clickable or toggle form, so rows get Material's
+ * press, focus and accessibility behaviour.
+ */
+@Composable
+internal fun SettingItem(
+    shapes: ListItemShapes,
+    title: String,
+    icon: Int? = null,
+    value: String? = null,
+    valueColor: Color = Color.Unspecified,
+    titleColor: Color = Color.Unspecified,
+    enabled: Boolean = true,
+    checked: Boolean? = null,
+    onCheckedChange: ((Boolean) -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val alpha = if (enabled) 1f else 0.38f
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RowShape)
-            .background(settingsCardColor())
-            .then(modifier)
-            .heightIn(min = 72.dp)
-            .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
-            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        if (icon != null) {
+    // A switch already shows on or off; the row itself stays the card color, as in the phone's Settings.
+    val card = settingsCardColor()
+    val colors = ListItemDefaults.segmentedColors(
+        containerColor = card,
+        selectedContainerColor = card,
+        selectedContentColor = MaterialTheme.colorScheme.onSurface,
+        selectedLeadingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        selectedSupportingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        selectedTrailingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    val leading: (@Composable () -> Unit)? = icon?.let {
+        {
             Icon(
-                painterResource(icon),
+                painterResource(it),
                 contentDescription = null,
-                tint = if (titleColor != Color.Unspecified) titleColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                modifier = Modifier.size(24.dp),
+                tint = if (titleColor != Color.Unspecified) titleColor else LocalContentColor.current,
             )
         }
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal, fontSize = 18.sp, lineHeight = 24.sp),
-                color = (if (titleColor != Color.Unspecified) titleColor else MaterialTheme.colorScheme.onSurface).copy(alpha = alpha),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (value != null) {
-                Text(
-                    value,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = (if (valueColor != Color.Unspecified) valueColor else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = alpha),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        trailing?.invoke()
+    }
+    val supporting: (@Composable () -> Unit)? = value?.let {
+        { Text(it, color = if (valueColor != Color.Unspecified) valueColor else Color.Unspecified, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+    val content: @Composable () -> Unit = {
+        Text(title, color = if (titleColor != Color.Unspecified) titleColor else Color.Unspecified, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    when {
+        checked != null && onCheckedChange != null -> SegmentedListItem(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            // On isn't a selection here: keep the row's place in the group's outline.
+            shapes = shapes.copy(selectedShape = shapes.shape),
+            enabled = enabled,
+            leadingContent = leading,
+            supportingContent = supporting,
+            trailingContent = trailing,
+            colors = colors,
+            content = content,
+        )
+        onClick != null -> SegmentedListItem(
+            onClick = onClick,
+            shapes = shapes,
+            enabled = enabled,
+            leadingContent = leading,
+            supportingContent = supporting,
+            trailingContent = trailing,
+            colors = colors,
+            content = content,
+        )
+        else -> SegmentedListItem(
+            shapes = shapes,
+            leadingContent = leading,
+            supportingContent = supporting,
+            trailingContent = trailing,
+            colors = colors,
+            content = content,
+        )
     }
 }
 
@@ -155,24 +204,22 @@ internal fun SettingSwitch(checked: Boolean, enabled: Boolean = true) {
 }
 
 /** A row with a switch; the whole row toggles it. */
-@Composable
-internal fun SwitchRow(title: String, icon: Int?, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
-    SettingRow(
-        title = title,
-        icon = icon,
-        enabled = enabled,
-        modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
-    ) {
-        SettingSwitch(checked, enabled)
-    }
+internal fun SettingsGroupScope.SwitchRow(title: String, icon: Int?, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) = row { shapes ->
+    SettingItem(shapes, title, icon, enabled = enabled, checked = checked, onCheckedChange = onChange) { SettingSwitch(checked, enabled) }
 }
 
 /** A row showing its current value; tapping it opens a menu of the choices. */
-@Composable
-internal fun <T> ChoiceRow(title: String, icon: Int?, value: T, options: List<T>, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
+internal fun <T> SettingsGroupScope.ChoiceRow(
+    title: String,
+    icon: Int?,
+    value: T,
+    options: List<T>,
+    label: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+) = row { shapes ->
     var open by remember { mutableStateOf(false) }
     Box {
-        SettingRow(title = title, icon = icon, value = label(value), onClick = { open = true })
+        SettingItem(shapes, title, icon, value = label(value), onClick = { open = true })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.align(Alignment.TopEnd)) {
             options.forEach { option ->
                 DropdownMenuItem(

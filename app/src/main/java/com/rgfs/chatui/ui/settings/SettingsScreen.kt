@@ -367,33 +367,33 @@ fun SettingsScreen(
 }
 
 /** A ZIM file: its title and size, a switch for searching it, and ⋮ to open or remove it. */
-@Composable
-private fun LibraryRow(file: ZimEntity, onOpen: () -> Unit, onEnabledChange: (Boolean) -> Unit, onRemove: () -> Unit) {
+private fun SettingsGroupScope.LibraryRow(file: ZimEntity, onOpen: () -> Unit, onEnabledChange: (Boolean) -> Unit, onRemove: () -> Unit) = row { shapes ->
     var menu by remember { mutableStateOf(false) }
-    SettingRow(
+    val on = file.enabled && file.hasFullText
+    SettingItem(
+        shapes = shapes,
         title = file.title,
         icon = R.drawable.ic_menu_book,
         value = if (file.hasFullText) ModelStore.gigabytes(file.sizeBytes) else stringResource(R.string.zim_no_index),
-        modifier = Modifier.toggleable(
-            value = file.enabled && file.hasFullText,
-            enabled = file.hasFullText,
-            role = Role.Switch,
-            onValueChange = onEnabledChange,
-        ),
+        enabled = file.hasFullText,
+        checked = on,
+        onCheckedChange = onEnabledChange,
     ) {
-        SettingSwitch(file.enabled && file.hasFullText, file.hasFullText)
-        Box {
-            IconButton(onClick = { menu = true }) {
-                Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SettingSwitch(on, file.hasFullText)
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
+                }
+                ActionMenu(
+                    expanded = menu,
+                    onDismiss = { menu = false },
+                    groups = listOf(
+                        listOf(MenuAction(stringResource(R.string.open_library), R.drawable.ic_menu_book, onClick = onOpen)),
+                        listOf(MenuAction(stringResource(R.string.remove), R.drawable.ic_delete, destructive = true, onClick = onRemove)),
+                    ),
+                )
             }
-            ActionMenu(
-                expanded = menu,
-                onDismiss = { menu = false },
-                groups = listOf(
-                    listOf(MenuAction(stringResource(R.string.open_library), R.drawable.ic_menu_book, onClick = onOpen)),
-                    listOf(MenuAction(stringResource(R.string.remove), R.drawable.ic_delete, destructive = true, onClick = onRemove)),
-                ),
-            )
         }
     }
 }

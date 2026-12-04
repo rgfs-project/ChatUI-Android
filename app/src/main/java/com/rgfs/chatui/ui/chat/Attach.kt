@@ -41,6 +41,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.ListItemShapes
+import com.rgfs.chatui.ui.settings.SettingItem
+import com.rgfs.chatui.ui.settings.SettingSwitch
+import com.rgfs.chatui.ui.settings.settingsCardColor
+import com.rgfs.chatui.ui.settings.settingsPageColor
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -83,7 +88,7 @@ internal fun AttachSheet(
     web: Boolean? = null,
     onSetWeb: (Boolean) -> Unit = {},
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = settingsPageColor()) {
         AttachSheetContent(supportsImages, library, thinking, onCamera, onPhotos, onFiles, onSetLibrary, onAddLibrary, onSetThinking, onDismiss, web, onSetWeb)
     }
 }
@@ -111,30 +116,25 @@ internal fun AttachSheetContent(
             AttachTile(R.drawable.ic_attach_file, stringResource(R.string.files), true, Modifier.weight(1f)) { onDismiss(); onFiles() }
         }
         Spacer(12.dp)
-        // What the reply may use, in one card like a settings group.
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            shape = MaterialTheme.shapes.extraLarge,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        ) {
-            Column(Modifier.padding(vertical = 4.dp)) {
-                if (library != null) {
-                    SwitchRow(R.drawable.ic_menu_book, stringResource(R.string.search_offline_library), library) { onSetLibrary(it) }
-                } else {
-                    ListItem(
-                        headlineContent = { Text(stringResource(R.string.add_offline_library)) },
-                        leadingContent = { Icon(painterResource(R.drawable.ic_menu_book), contentDescription = null) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable { onDismiss(); onAddLibrary() },
-                    )
-                }
-                if (web != null) {
-                    SwitchRow(R.drawable.ic_travel_explore, stringResource(R.string.search_the_web), web) { onSetWeb(it) }
-                }
-                if (thinking != null) {
-                    SwitchRow(R.drawable.ic_psychology, stringResource(R.string.think_longer), thinking) { onSetThinking(it) }
-                }
+        // What the reply may use: a segmented list, the same as a group in Settings.
+        val rows = buildList<@Composable (ListItemShapes) -> Unit> {
+            if (library != null) {
+                add { SettingItem(it, stringResource(R.string.search_offline_library), R.drawable.ic_menu_book, checked = library, onCheckedChange = onSetLibrary) { SettingSwitch(library) } }
+            } else {
+                add { SettingItem(it, stringResource(R.string.add_offline_library), R.drawable.ic_menu_book, onClick = { onDismiss(); onAddLibrary() }) }
             }
+            if (web != null) {
+                add { SettingItem(it, stringResource(R.string.search_the_web), R.drawable.ic_travel_explore, checked = web, onCheckedChange = onSetWeb) { SettingSwitch(web) } }
+            }
+            if (thinking != null) {
+                add { SettingItem(it, stringResource(R.string.think_longer), R.drawable.ic_psychology, checked = thinking, onCheckedChange = onSetThinking) { SettingSwitch(thinking) } }
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        ) {
+            rows.forEachIndexed { i, row -> row(ListItemDefaults.segmentedShapes(index = i, count = rows.size)) }
         }
     }
 }
@@ -147,7 +147,7 @@ private fun AttachTile(icon: Int, label: String, enabled: Boolean, modifier: Mod
     Surface(
         onClick = onClick,
         enabled = enabled,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = settingsCardColor(),
         shape = MaterialTheme.shapes.extraLarge,
         modifier = modifier.heightIn(min = 88.dp).alpha(if (enabled) 1f else 0.38f),
     ) {
@@ -156,17 +156,6 @@ private fun AttachTile(icon: Int, label: String, enabled: Boolean, modifier: Mod
             Text(label, style = MaterialTheme.typography.labelLarge)
         }
     }
-}
-
-@Composable
-private fun SwitchRow(icon: Int, label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    ListItem(
-        headlineContent = { Text(label) },
-        leadingContent = { Icon(painterResource(icon), contentDescription = null) },
-        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
-    )
 }
 
 /** Files waiting in the composer: images as thumbnails, other files as name chips, each removable. */

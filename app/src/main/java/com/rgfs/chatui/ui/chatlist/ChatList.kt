@@ -176,9 +176,8 @@ fun ChatList(
             }
         }
 
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-        // Bottom padding lets the last chat scroll clear of the bottom buttons.
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+        // The list scrolls above a fixed footer, so no chat ever hides behind the bottom buttons.
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 8.dp)) {
             if (query.isNotBlank()) {
                 searchResults(query, searchResults, currentChatId, actions)
                 return@LazyColumn
@@ -235,7 +234,7 @@ fun ChatList(
         }
         // Settings as a round button, and New chat as a wide pill, in reach of the thumb.
         Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = RowInset + 4.dp, vertical = 16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = RowInset + 4.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -249,7 +248,6 @@ fun ChatList(
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.new_chat), style = MaterialTheme.typography.titleMedium)
             }
-        }
         }
     }
 }
