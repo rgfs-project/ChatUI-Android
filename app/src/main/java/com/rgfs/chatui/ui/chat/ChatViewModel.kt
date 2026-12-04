@@ -21,6 +21,7 @@ import com.rgfs.chatui.kiwix.Retrieval
 import com.rgfs.chatui.kiwix.Retriever
 import com.rgfs.chatui.llm.ModelFamily
 import com.rgfs.chatui.tools.AppToolbox
+import com.rgfs.chatui.tools.Now
 import com.rgfs.chatui.data.MemoryEntity
 import com.rgfs.chatui.memory.Memory
 import com.rgfs.chatui.online.WebSearch
@@ -520,10 +521,12 @@ class ChatViewModel(
             } else {
                 null
             }
+            // Every message says when "now" is, so any model can answer about the date and time.
+            fun withNow(context: String?) = listOfNotNull(Now.line(), context?.takeIf { it.isNotBlank() }).joinToString("\n\n")
             val request = if (view == null) {
-                engine.reply(history, prompt, options.copy(promptContext = retrieval?.context, tools = tools))
+                engine.reply(history, prompt, options.copy(promptContext = withNow(retrieval?.context), tools = tools))
             } else {
-                engine.reply(view.history, prompt, options.copy(systemInstruction = view.systemInstruction, promptContext = view.promptContext, tools = tools))
+                engine.reply(view.history, prompt, options.copy(systemInstruction = view.systemInstruction, promptContext = withNow(view.promptContext), tools = tools))
             }
             request.collect { event ->
                 streaming.update { s ->

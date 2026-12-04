@@ -62,59 +62,41 @@ fun MemoryScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 720.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
-            item(key = "use") {
-                SegmentedListItem(
-                    checked = settings.useMemory,
-                    onCheckedChange = { viewModel.setUseMemory(it) },
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
-                    colors = segmentColors(),
-                    supportingContent = { Text(stringResource(R.string.use_memory_summary)) },
-                    trailingContent = { Switch(checked = settings.useMemory, onCheckedChange = null) },
-                ) { Text(stringResource(R.string.use_memory)) }
+            group("use", null) {
+                SwitchRow(
+                    stringResource(R.string.use_memory),
+                    R.drawable.ic_bookmark_add,
+                    settings.useMemory,
+                    { viewModel.setUseMemory(it) },
+                    value = stringResource(R.string.use_memory_summary),
+                )
             }
-            section(R.string.memory)
-            if (memories.isEmpty()) {
-                item(key = "empty") {
-                    Text(
-                        stringResource(R.string.memory_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
-                }
-            }
-            val count = memories.size + 1
-            memories.forEachIndexed { i, memory ->
-                item(key = memory.id) {
-                    SegmentedListItem(
-                        onClick = { editing = memory },
-                        shapes = ListItemDefaults.segmentedShapes(index = i, count = count),
-                        colors = segmentColors(),
-                        trailingContent = {
+            group("saved", R.string.memory_saved) {
+                memories.forEach { memory ->
+                    row { shapes ->
+                        SettingItem(shapes, memory.text, onClick = { editing = memory }) {
                             IconButton(onClick = { viewModel.forget(memory.id) }) {
                                 Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.forget))
                             }
-                        },
-                    ) { Text(memory.text) }
+                        }
+                    }
                 }
-            }
-            item(key = "add") {
-                SegmentedListItem(
+                SettingRow(
+                    stringResource(R.string.add_memory),
+                    R.drawable.ic_add,
+                    value = if (memories.isEmpty()) stringResource(R.string.memory_empty) else null,
                     onClick = { editing = MemoryEntity(id = 0, text = "", createdAt = 0) },
-                    shapes = ListItemDefaults.segmentedShapes(index = memories.size, count = count),
-                    colors = segmentColors(),
-                    leadingContent = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
-                ) { Text(stringResource(R.string.add_memory)) }
+                )
             }
             if (memories.isNotEmpty()) {
-                item(key = "forgetAll") {
-                    TextButton(
+                group("forget", null) {
+                    SettingRow(
+                        stringResource(R.string.forget_everything),
+                        R.drawable.ic_delete_forever,
+                        titleColor = MaterialTheme.colorScheme.error,
                         onClick = { confirmForgetAll = true },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        modifier = Modifier.padding(top = 16.dp),
-                    ) { Text(stringResource(R.string.forget_everything)) }
+                    )
                 }
             }
         }

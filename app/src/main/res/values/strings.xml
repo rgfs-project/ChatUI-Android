@@ -155,7 +155,8 @@
     <string name="memory_summary">What the model knows about you in every chat</string>
     <string name="use_memory">Use memory</string>
     <string name="use_memory_summary">Not used in temporary chats.</string>
-    <string name="memory_empty">Nothing saved yet.</string>
+    <string name="memory_empty">Nothing saved yet</string>
+    <string name="memory_saved">Saved</string>
     <string name="add_memory">Add a memory</string>
     <string name="edit_memory">Edit memory</string>
     <string name="memory_hint">For example: I prefer metric units</string>
@@ -185,7 +186,8 @@
     <string name="voice_permission">Allow the microphone in Settings.</string>
     <string name="voice_offline">No offline speech model.</string>
     <string name="voice_failed">Voice input stopped. Try again.</string>
-    <string name="files_empty">No files yet.</string>
+    <string name="files_empty">No files yet</string>
+    <string name="files_empty_body">Files you attach to chats, and files replies create, show up here.</string>
     <string name="files_created">Created by replies</string>
     <string name="files_attached">Attached</string>
     <string name="delete_file_title">Delete “%1$s”?</string>

@@ -35,6 +35,8 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.key
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -204,8 +206,15 @@ internal fun SettingSwitch(checked: Boolean, enabled: Boolean = true) {
 }
 
 /** A row with a switch; the whole row toggles it. */
-internal fun SettingsGroupScope.SwitchRow(title: String, icon: Int?, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) = row { shapes ->
-    SettingItem(shapes, title, icon, enabled = enabled, checked = checked, onCheckedChange = onChange) { SettingSwitch(checked, enabled) }
+internal fun SettingsGroupScope.SwitchRow(
+    title: String,
+    icon: Int?,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    value: String? = null,
+) = row { shapes ->
+    SettingItem(shapes, title, icon, value = value, enabled = enabled, checked = checked, onCheckedChange = onChange) { SettingSwitch(checked, enabled) }
 }
 
 /** A row showing its current value; tapping it opens a menu of the choices. */
@@ -236,5 +245,24 @@ internal fun <T> SettingsGroupScope.ChoiceRow(
                 )
             }
         }
+    }
+}
+
+/** A screen with nothing in it yet: an icon, what will appear here, and how it gets here. */
+@Composable
+internal fun EmptyPage(icon: Int, title: String, body: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(80.dp).clip(CircleShape).background(settingsCardColor()),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(36.dp))
+        }
+        Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }

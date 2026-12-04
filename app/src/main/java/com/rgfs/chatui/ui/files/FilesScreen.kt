@@ -1,6 +1,7 @@
 package com.rgfs.chatui.ui.files
 
 import com.rgfs.chatui.ui.settings.SettingsTopBar
+import com.rgfs.chatui.ui.settings.EmptyPage
 import com.rgfs.chatui.ui.settings.settingsCardColor
 import com.rgfs.chatui.ui.settings.settingsPageColor
 import androidx.compose.material3.SnackbarHost
@@ -112,12 +113,7 @@ fun FilesContent(
         ) {
             if (files.isEmpty()) {
                 item(key = "empty") {
-                    Text(
-                        stringResource(R.string.files_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
-                    )
+                    EmptyPage(R.drawable.ic_folder_open, stringResource(R.string.files_empty), stringResource(R.string.files_empty_body), Modifier.padding(top = 64.dp))
                 }
             }
             val (created, attached) = files.partition { it.attachment.createdByReply }

@@ -337,7 +337,10 @@ class ChatViewModelTest {
         val chatId = waitFor { it.currentChatId != null }.currentChatId!!
         savedMessages(chatId, 2)
         assertTrue(library.queries.isEmpty())
-        assertEquals(null, engine.calls.single().third.promptContext)
+        // Only the date and time go with the message: no library passages.
+        val context = engine.calls.single().third.promptContext!!
+        assertTrue(context.startsWith("Current date and time: "))
+        assertTrue(!context.contains("\n"))
     }
 
     @Test
