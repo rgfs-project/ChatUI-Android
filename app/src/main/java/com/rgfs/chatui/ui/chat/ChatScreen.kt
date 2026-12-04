@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -207,49 +208,68 @@ fun ChatScreen(
       CompositionLocalProvider(LocalSpeaker provides speaker) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
-                // Kit's small app bar: leading-aligned title.
-                TopAppBar(
-                    title = { ModelPicker(state, onSelectModel, onAddModel) },
-                    navigationIcon = {
+                // Floating controls: sidebar at the start, the model in the middle, and a pill with
+                // New chat and a "..." menu at the end.
+                var moreOpen by remember { mutableStateOf(false) }
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(48.dp)) {
                         if (showMenuButton) {
-                            IconButton(onClick = onMenu) {
-                                Icon(painterResource(R.drawable.ic_menu), stringResource(R.string.menu))
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shadowElevation = 3.dp,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                IconButton(onClick = onMenu) {
+                                    Icon(painterResource(R.drawable.ic_menu), stringResource(R.string.menu))
+                                }
                             }
                         }
-                    },
-                    actions = {
-                        if (state.messages.isEmpty()) {
-                            // A new chat can be made temporary before the first message. The tooltip
-                            // names the icon on long-press and hover.
-                            val label = stringResource(R.string.temporary_chat)
-                            TooltipBox(
-                                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
-                                tooltip = { PlainTooltip { Text(label) } },
-                                state = rememberTooltipState(),
-                            ) {
-                            // Standard when off; filled when on, so a temporary chat is unmistakable.
-                            FilledIconToggleButton(
-                                checked = state.temporary,
-                                onCheckedChange = onSetTemporary,
-                                colors = IconButtonDefaults.filledIconToggleButtonColors(
-                                    containerColor = Color.Transparent,
-                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                ),
-                            ) {
-                                Icon(painterResource(R.drawable.ic_history_toggle_off), label)
-                            }
-                            }
-                        } else {
-                            ContextMeterButton(state) { showContext = true }
+                    }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        ModelPicker(state, onSelectModel, onAddModel)
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shadowElevation = 3.dp,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             if (showNewChatButton) {
                                 IconButton(onClick = onNewChat) {
                                     Icon(painterResource(R.drawable.ic_edit_square), stringResource(R.string.new_chat))
                                 }
                             }
+                            Box {
+                                IconButton(onClick = { moreOpen = true }) {
+                                    Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
+                                }
+                                ActionMenu(
+                                    expanded = moreOpen,
+                                    onDismiss = { moreOpen = false },
+                                    groups = listOf(
+                                        listOfNotNull(
+                                            if (state.messages.isEmpty()) {
+                                                MenuAction(stringResource(R.string.temporary_chat), R.drawable.ic_history_toggle_off, checked = state.temporary) {
+                                                    moreOpen = false
+                                                    onSetTemporary(!state.temporary)
+                                                }
+                                            } else {
+                                                MenuAction(stringResource(R.string.context), R.drawable.ic_unfold_more) {
+                                                    moreOpen = false
+                                                    showContext = true
+                                                }
+                                            },
+                                        ),
+                                    ),
+                                )
+                            }
                         }
-                    },
-                    scrollBehavior = scrollBehavior,
-                )
+                    }
+                }
                 state.importProgress?.let { ImportProgress(it) }
                 if (state.messages.isEmpty()) {
                     EmptyState(state, onAddModel, Modifier.weight(1f))
