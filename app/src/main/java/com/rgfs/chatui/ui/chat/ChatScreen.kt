@@ -367,7 +367,7 @@ fun ChatScreen(
                     web = if (state.online) state.webSearch else null,
                     onSetWeb = onSetWeb,
                     onVoiceMode = { voiceMode = true },
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).widthIn(max = MaxContentWidth),
+                    modifier = Modifier.widthIn(max = MaxContentWidth),
                 )
             }
         }
@@ -801,8 +801,9 @@ private fun InputBar(
     // (Stop while a reply is written). Tools that are on sit above the text as small chips.
     // A tonal container, Material's way to set a surface apart, rather than an outline.
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(28.dp),
+        // Kit's message bar: a full-width surfaceContainer bar, 12dp top corners, with the field as a pill inside.
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column {
@@ -822,7 +823,7 @@ private fun InputBar(
                 }
             }
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
                 // Everything on one centre line: +, the text, the mic and Send.
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -845,6 +846,12 @@ private fun InputBar(
                         )
                     }
                 }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(28.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                 TextField(
                     state = text,
                     modifier = Modifier.weight(1f),
@@ -861,8 +868,10 @@ private fun InputBar(
                 )
                 if (!isGenerating) {
                     RoundIcon(R.drawable.ic_mic, stringResource(R.string.voice_input), onClick = startVoice)
-                    Spacer(Modifier.width(4.dp))
                 }
+                }
+                }
+                Spacer(Modifier.width(8.dp))
                 AnimatedContent(targetState = isGenerating, label = "send") { generating ->
                     if (generating) {
                         FilledIconButton(onClick = onStop, modifier = Modifier.size(SendSize)) {
