@@ -34,7 +34,7 @@ class SettingsLookTest {
     private fun render(dark: Boolean, name: String) {
         compose.setContent {
             ChatUITheme(themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light, dynamicColor = false) {
-                val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+                val scroll = TopAppBarDefaults.pinnedScrollBehavior()
                 Scaffold(
                     containerColor = settingsPageColor(),
                     modifier = Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
@@ -42,16 +42,19 @@ class SettingsLookTest {
                 ) { padding ->
                     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = 24.dp)) {
                         group("a", R.string.settings_appearance) {
-                            SettingRow("Theme", R.drawable.ic_dark_mode, value = "System", onClick = {})
+                            ThemeRow(ThemeMode.System) {}
                             SwitchRow("Wallpaper colors", R.drawable.ic_palette, false, {})
                         }
                         group("m", R.string.settings_model) {
                             SwitchRow("Use GPU", R.drawable.ic_memory, true, {})
                             SettingRow("Benchmark", R.drawable.ic_speed, value = "Tokens per second on this phone", onClick = {})
                         }
-                        group("c", R.string.settings_chats) {
+                        group("c", R.string.settings_your_data) {
                             SettingRow("Memory", R.drawable.ic_bookmark_add, value = "3 facts", onClick = {})
                             SettingRow("Files", R.drawable.ic_folder_open, onClick = {})
+                        }
+                        group("d", null) {
+                            SettingRow("Delete all chats", R.drawable.ic_delete_forever, titleColor = androidx.compose.ui.graphics.Color(0xFFBA1A1A), onClick = {})
                         }
                     }
                 }

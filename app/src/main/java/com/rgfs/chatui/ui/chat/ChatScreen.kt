@@ -13,6 +13,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -204,12 +211,23 @@ fun ChatScreen(
         if (info.visibleItemsInfo.lastOrNull()?.index == info.totalItemsCount - 1) listState.scrollToEnd(animate = false)
     }
 
-    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxSize()) {
       CompositionLocalProvider(LocalSpeaker provides speaker) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
                 CenterAlignedTopAppBar(
-                    title = { ModelPicker(state, onSelectModel, onAddModel) },
+                    title = {
+                        Text(
+                            state.title ?: stringResource(R.string.new_chat),
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
                     navigationIcon = {
                         if (showMenuButton) {
                             IconButton(onClick = onMenu) {
@@ -241,16 +259,19 @@ fun ChatScreen(
                             }
                         } else {
                             ContextMeterButton(state) { showContext = true }
-                            if (showNewChatButton) {
-                                IconButton(onClick = onNewChat) {
-                                    Icon(painterResource(R.drawable.ic_edit_square), stringResource(R.string.new_chat))
-                                }
-                            }
                         }
                     },
                     scrollBehavior = scrollBehavior,
                 )
                 state.importProgress?.let { ImportProgress(it) }
+                // The conversation sits on a white sheet with rounded top corners under the tinted bar.
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+                ) {
                 if (state.messages.isEmpty()) {
                     EmptyState(state, onAddModel, Modifier.weight(1f))
                 } else {
@@ -260,10 +281,10 @@ fun ChatScreen(
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
-                            top = 8.dp,
+                            top = 20.dp,
                             bottom = with(density) { composerHeight.toDp() } + 16.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         if (state.temporary) {
@@ -294,6 +315,7 @@ fun ChatScreen(
                         }
                     }
                 }
+                }
             }
 
             // Jump back to the newest message, just above the composer.
@@ -320,13 +342,14 @@ fun ChatScreen(
                     .fillMaxWidth()
                     .onSizeChanged { composerHeight = it.height }
                     // Opaque, so scrolled messages never show through around the controls.
-                    .background(MaterialTheme.colorScheme.surface)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                     .navigationBarsPadding()
                     .imePadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 state.error?.let { ErrorCard(it, onDismissError, Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = MaxContentWidth)) }
                 InputBar(
+                    modelChip = { ModelChip(state, onSelectModel, onAddModel) },
                     isGenerating = state.isGenerating,
                     canSend = state.canSend,
                     thinking = if (state.supportsThinking) state.thinking else null,
@@ -347,7 +370,7 @@ fun ChatScreen(
                     web = if (state.online) state.webSearch else null,
                     onSetWeb = onSetWeb,
                     onVoiceMode = { voiceMode = true },
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).widthIn(max = MaxContentWidth),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).widthIn(max = MaxContentWidth),
                 )
             }
         }
@@ -382,86 +405,133 @@ internal val MaxContentWidth = 768.dp
 private val ReadingWidth = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth()
 
 /**
- * The model's name in the top bar, with its state below it while it loads or if it failed. The menu
- * lists the model files on the phone and adds new ones.
+ * The model's name as a chip above the composer; tapping it opens the model sheet. While the model
+ * loads a small indicator shows in the chip, and its name turns red if it failed.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ModelPicker(state: ChatUiState, onSelectModel: (LocalModel) -> Unit, onAddModel: () -> Unit) {
+private fun ModelChip(state: ChatUiState, onSelectModel: (LocalModel) -> Unit, onAddModel: () -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val current = state.model
-    Box {
-        TextButton(onClick = { open = true }) {
-            Column {
-                Text(
-                    current?.name ?: stringResource(R.string.no_model),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                when (state.engine) {
-                    is EngineState.Loading -> Text(
-                        stringResource(R.string.loading_model),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    is EngineState.Failed -> Text(
-                        stringResource(R.string.model_failed),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    else -> Unit
-                }
+    val failed = state.engine is EngineState.Failed
+    ComposerChip(
+        label = state.model?.name ?: stringResource(R.string.no_model),
+        onClick = { open = true },
+        selected = false,
+        trailingIcon = R.drawable.ic_keyboard_arrow_down,
+        labelColor = if (failed) MaterialTheme.colorScheme.error else null,
+        leading = if (state.engine is EngineState.Loading) {
+            { LoadingIndicator(Modifier.size(18.dp)) }
+        } else null,
+        description = stringResource(R.string.choose_model),
+    )
+    if (open) ModelSheet(state, onSelect = { onSelectModel(it); open = false }, onAdd = { open = false; onAddModel() }, onDismiss = { open = false })
+}
+
+/** The models on the phone by name, then online ones tagged Online, and a button to add a file. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModelSheet(state: ChatUiState, onSelect: (LocalModel) -> Unit, onAdd: () -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+            val (local, online) = state.models.partition { it.isFile }
+            local.forEach { ModelRow(it, it.path == state.model?.path, online = false) { onSelect(it) } }
+            if (local.isNotEmpty() && online.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             }
-            Icon(
-                painterResource(R.drawable.ic_keyboard_arrow_down),
-                contentDescription = stringResource(R.string.choose_model),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            online.forEach { ModelRow(it, it.path == state.model?.path, online = true) { onSelect(it) } }
+            Spacer(Modifier.height(16.dp))
+            FilledTonalButton(
+                onClick = onAdd,
+                enabled = state.importProgress == null,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+            ) {
+                Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                Text(stringResource(R.string.add_model), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModelRow(model: LocalModel, selected: Boolean, online: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .selectable(selected = selected, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            model.name,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (online) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                stringResource(R.string.tag_online),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.tertiaryContainer)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
-        DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
-            val models = state.models
-            val groups = if (models.isEmpty()) 1 else 2
-            if (models.isNotEmpty()) {
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, groups)) {
-                    models.forEachIndexed { i, model ->
-                        val ready = (state.engine as? EngineState.Ready)?.takeIf { it.model.path == model.path }
-                        SelectableDropdownMenuItem(
-                            selected = model.path == current?.path,
-                            onClick = {
-                                onSelectModel(model)
-                                open = false
-                            },
-                            text = { Text(model.name) },
-                            supportingText = {
-                                if (!model.isFile) {
-                                    // Online models: no file, and they run elsewhere.
-                                    Text(stringResource(if (model.path.startsWith(RoutingEngine.CLAUDE)) R.string.online_claude else R.string.online_server))
-                                } else {
-                                    val size = ModelStore.gigabytes(model.sizeBytes)
-                                    Text(if (ready != null) stringResource(R.string.running_on, size, ready.backend.name.uppercase()) else size)
-                                }
-                            },
-                            shapes = MenuDefaults.itemShape(i, models.size),
-                            selectedLeadingIcon = { Icon(painterResource(R.drawable.ic_check), contentDescription = null) },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-            }
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(groups - 1, groups)) {
-                DropdownMenuItem(
-                    onClick = {
-                        open = false
-                        onAddModel()
-                    },
-                    text = { Text(stringResource(R.string.add_model)) },
-                    shape = MenuDefaults.itemShape(0, 1).shape,
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
-                    enabled = state.importProgress == null,
+        Spacer(Modifier.weight(1f))
+        if (selected) {
+            Icon(painterResource(R.drawable.ic_check_circle), contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+    }
+}
+
+/**
+ * A 32dp chip above the composer (the model, Think, Web, Library) inside a 48dp touch target.
+ * Selected chips fill with the secondary container; others have a thin outline.
+ */
+@Composable
+private fun ComposerChip(
+    label: String,
+    onClick: () -> Unit,
+    selected: Boolean,
+    icon: Int? = null,
+    trailingIcon: Int? = null,
+    labelColor: Color? = null,
+    leading: (@Composable () -> Unit)? = null,
+    description: String? = null,
+) {
+    val c = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, onClick = onClick, indication = null, interactionSource = null)
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .height(32.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .then(
+                    if (selected) Modifier.background(c.secondaryContainer)
+                    else Modifier.border(1.dp, c.outlineVariant, RoundedCornerShape(8.dp)),
                 )
-            }
+                .padding(start = if (icon != null || leading != null) 8.dp else 12.dp, end = if (trailingIcon != null) 8.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val color = if (selected) c.onSecondaryContainer else c.onSurfaceVariant
+            leading?.invoke()
+            if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, color = labelColor ?: color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (trailingIcon != null) Icon(painterResource(trailingIcon), contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -738,6 +808,8 @@ private fun formatDuration(millis: Long): String {
 
 @Composable
 private fun InputBar(
+    /** The model chip, first in the row of chips above the text. */
+    modelChip: @Composable () -> Unit = {},
     isGenerating: Boolean,
     canSend: Boolean,
     /** The Think toggle's state, or null when the model can't reason. */
@@ -777,95 +849,92 @@ private fun InputBar(
     )
     val attachLabel = stringResource(R.string.attach)
 
-    // One pill, as in most chat apps: + on the left, the text, then the mic and a round Send
-    // (Stop while a reply is written). Tools that are on sit above the text as small chips.
-    // A tonal container, Material's way to set a surface apart, rather than an outline.
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(28.dp),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column {
-            if (pending.isNotEmpty() || attaching) PendingAttachments(pending, attaching, onRemovePending)
-            if (voice.listening) {
-                ListeningPanel(voice.level, voice.partial, onCancel = { voice.cancel() }, onDone = { voice.stop() })
-                return@Column
-            }
-            if (web == true || library == true || thinking == true) {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (web == true) ToolChip(R.string.web, R.drawable.ic_travel_explore) { onSetWeb(false) }
-                    if (library == true) ToolChip(R.string.library, R.drawable.ic_menu_book) { onSetLibrary(false) }
-                    if (thinking == true) ToolChip(R.string.think, R.drawable.ic_psychology) { onSetThinking(false) }
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                // Everything on one centre line: +, the text, the mic and Send.
-                verticalAlignment = Alignment.CenterVertically,
+    // Chips for the model and tools on one line, then the pill (+, the text, the mic) and one round
+    // main button beside it: voice mode with nothing typed, Send with text, Stop while replying.
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            modelChip()
+            if (thinking != null) ComposerChip(stringResource(R.string.think), { onSetThinking(!thinking) }, selected = thinking, icon = R.drawable.ic_psychology)
+            if (web == true) ComposerChip(stringResource(R.string.web), { onSetWeb(false) }, selected = true, icon = R.drawable.ic_travel_explore)
+            if (library == true) ComposerChip(stringResource(R.string.library), { onSetLibrary(false) }, selected = true, icon = R.drawable.ic_menu_book)
+        }
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.weight(1f),
             ) {
-                Box {
-                    RoundIcon(R.drawable.ic_add, attachLabel) { menuOpen = true }
-                    if (menuOpen) {
-                        AttachSheet(
-                            supportsImages = supportsImages,
-                            library = library,
-                            thinking = thinking,
-                            onCamera = onCamera,
-                            onPhotos = onPhotos,
-                            onFiles = onFiles,
-                            onSetLibrary = onSetLibrary,
-                            onAddLibrary = onAddLibrary,
-                            onSetThinking = onSetThinking,
-                            onDismiss = { menuOpen = false },
-                            web = web,
-                            onSetWeb = onSetWeb,
+                Column {
+                    if (pending.isNotEmpty() || attaching) PendingAttachments(pending, attaching, onRemovePending)
+                    if (voice.listening) {
+                        ListeningPanel(voice.level, voice.partial, onCancel = { voice.cancel() }, onDone = { voice.stop() })
+                        return@Column
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box {
+                            RoundIcon(R.drawable.ic_add, attachLabel) { menuOpen = true }
+                            if (menuOpen) {
+                                AttachSheet(
+                                    supportsImages = supportsImages,
+                                    library = library,
+                                    thinking = thinking,
+                                    onCamera = onCamera,
+                                    onPhotos = onPhotos,
+                                    onFiles = onFiles,
+                                    onSetLibrary = onSetLibrary,
+                                    onAddLibrary = onAddLibrary,
+                                    onSetThinking = onSetThinking,
+                                    onDismiss = { menuOpen = false },
+                                    web = web,
+                                    onSetWeb = onSetWeb,
+                                )
+                            }
+                        }
+                        TextField(
+                            state = text,
+                            modifier = Modifier.weight(1f),
+                            placeholder = { Text(stringResource(R.string.input_hint), maxLines = 1) },
+                            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+                            textStyle = MaterialTheme.typography.bodyLarge,
+                            contentPadding = TextFieldDefaults.contentPaddingWithoutLabel(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                            ),
                         )
+                        if (!isGenerating) RoundIcon(R.drawable.ic_mic, stringResource(R.string.voice_input), onClick = startVoice)
                     }
                 }
-                TextField(
-                    state = text,
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text(stringResource(R.string.input_hint), maxLines = 1) },
-                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-                    textStyle = MaterialTheme.typography.bodyLarge,
-                    contentPadding = TextFieldDefaults.contentPaddingWithoutLabel(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 16.dp),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                    ),
-                )
-                if (!isGenerating) {
-                    RoundIcon(R.drawable.ic_mic, stringResource(R.string.voice_input), onClick = startVoice)
-                    Spacer(Modifier.width(4.dp))
-                }
-                AnimatedContent(targetState = isGenerating, label = "send") { generating ->
-                    if (generating) {
-                        FilledIconButton(onClick = onStop, modifier = Modifier.size(SendSize)) {
-                            Icon(painterResource(R.drawable.ic_stop), stringResource(R.string.stop))
-                        }
-                    } else if (!hasText && onVoiceMode != null) {
-                        FilledIconButton(onClick = onVoiceMode, enabled = canSend, modifier = Modifier.size(SendSize)) {
-                            Icon(painterResource(R.drawable.ic_graphic_eq), stringResource(R.string.voice_mode))
-                        }
-                    } else {
-                        FilledIconButton(
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                onSend(text.text.toString())
-                                text.clearText()
-                            },
-                            // Off with nothing to send, without a model, while another chat's reply
-                            // is being written, or while a file is copied in.
-                            enabled = hasText && canSend && !attaching,
-                            modifier = Modifier.size(SendSize),
-                        ) {
-                            Icon(painterResource(R.drawable.ic_send), stringResource(R.string.send))
-                        }
+            }
+            if (!voice.listening) AnimatedContent(targetState = Triple(isGenerating, hasText, onVoiceMode != null), label = "send") { (generating, typed, canVoice) ->
+                when {
+                    generating -> FilledIconButton(onClick = onStop, modifier = Modifier.size(MainSize)) {
+                        Icon(painterResource(R.drawable.ic_stop), stringResource(R.string.stop))
+                    }
+                    !typed && canVoice -> FilledIconButton(onClick = { onVoiceMode?.invoke() }, enabled = canSend, modifier = Modifier.size(MainSize)) {
+                        Icon(painterResource(R.drawable.ic_graphic_eq), stringResource(R.string.voice_mode))
+                    }
+                    else -> FilledIconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            onSend(text.text.toString())
+                            text.clearText()
+                        },
+                        // Off with nothing to send, without a model, while another chat's reply
+                        // is being written, or while a file is copied in.
+                        enabled = hasText && canSend && !attaching,
+                        modifier = Modifier.size(MainSize),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_send), stringResource(R.string.send))
                     }
                 }
             }
@@ -885,20 +954,8 @@ private fun RoundIcon(icon: Int, label: String, onClick: () -> Unit) {
     }
 }
 
-/** A tool that's on, such as Web: tap it to turn it off. */
-@Composable
-private fun ToolChip(label: Int, icon: Int, onClick: () -> Unit) {
-    val name = stringResource(label)
-    InputChip(
-        selected = true,
-        onClick = onClick,
-        label = { Text(name) },
-        leadingIcon = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(InputChipDefaults.IconSize)) },
-        trailingIcon = { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.remove_attachment, name), modifier = Modifier.size(InputChipDefaults.IconSize)) },
-        border = null,
-        shape = CircleShape,
-    )
-}
-
-/** The filled Send and Stop button: a large circle, the composer's main action. */
+/** Icon buttons inside the composer pill. */
 private val SendSize = 48.dp
+
+/** The round main button beside the pill: voice mode, Send or Stop. */
+private val MainSize = 56.dp

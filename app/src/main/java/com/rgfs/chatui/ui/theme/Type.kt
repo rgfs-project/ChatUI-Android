@@ -4,6 +4,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import com.rgfs.chatui.R
 
 val GoogleSansFlex = FontFamily(
@@ -19,7 +20,9 @@ val GoogleSansCode = FontFamily(
 )
 
 /**
- * The Material 3 type scale, baseline and emphasized, in Google Sans Flex. Sizes and weights stay
- * at Material's defaults.
+ * The Material 3 type scale in Google Sans Flex. Title large is a step smaller than Material's
+ * 22sp, so top bar titles stay quiet; everything else keeps Material's sizes and weights.
  */
-val AppTypography: Typography = Typography(fontFamily = GoogleSansFlex)
+val AppTypography: Typography = Typography(fontFamily = GoogleSansFlex).let {
+    it.copy(titleLarge = it.titleLarge.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal))
+}

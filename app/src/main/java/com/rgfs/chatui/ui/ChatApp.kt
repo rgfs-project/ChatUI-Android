@@ -7,11 +7,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ModalWideNavigationRail
-import androidx.compose.material3.WideNavigationRail
-import androidx.compose.material3.WideNavigationRailValue
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
-import androidx.compose.material3.rememberWideNavigationRailState
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -175,8 +184,8 @@ fun ChatApp() {
 }
 
 /**
- * The chat screen with its chat list: a modal wide navigation rail on phones, and a permanent
- * expanded rail beside the chat on expanded widths (tablets, unfolded foldables).
+ * The chat screen with its chat list: a full page over the chat on phones, and a permanent
+ * column beside the chat on expanded widths (tablets, unfolded foldables).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -195,8 +204,8 @@ private fun ChatRoute(
 
     val expanded = currentWindowAdaptiveInfoV2().windowSizeClass
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-    val railState = rememberWideNavigationRailState()
-    val closeRail: () -> Unit = { if (!expanded) scope.launch { railState.collapse() } }
+    var listOpen by rememberSaveable { mutableStateOf(false) }
+    val closeRail: () -> Unit = { listOpen = false }
     // .litertlm files have no MIME type of their own, so the picker shows all files.
     val pickModel = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::importModel)
@@ -255,7 +264,7 @@ private fun ChatRoute(
                 state = state,
                 showMenuButton = !expanded,
                 showNewChatButton = !expanded,
-                onMenu = { scope.launch { railState.expand() } },
+                onMenu = { listOpen = true },
                 onNewChat = viewModel::newChat,
                 onSetTemporary = viewModel::setTemporary,
                 onSelectModel = viewModel::selectModel,
@@ -285,15 +294,22 @@ private fun ChatRoute(
     }
 
     if (expanded) {
-        val permanentState = rememberWideNavigationRailState(initialValue = WideNavigationRailValue.Expanded)
         Row(Modifier.fillMaxSize()) {
-            WideNavigationRail(state = permanentState) { chatList() }
+            Box(Modifier.width(360.dp).fillMaxHeight().statusBarsPadding()) { chatList() }
             chat(Modifier.weight(1f))
         }
     } else {
+        // On phones the list is a full page over the chat; Back returns to the chat.
         Box(Modifier.fillMaxSize()) {
             chat(Modifier.fillMaxSize())
-            ModalWideNavigationRail(state = railState, hideOnCollapse = true) { chatList() }
+            AnimatedVisibility(
+                visible = listOpen,
+                enter = slideInHorizontally { -it } + fadeIn(),
+                exit = slideOutHorizontally { -it } + fadeOut(),
+            ) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest).statusBarsPadding()) { chatList() }
+            }
+            BackHandler(enabled = listOpen) { listOpen = false }
         }
     }
 

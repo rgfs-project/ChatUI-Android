@@ -51,6 +51,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumFlexibleTopAppBar
@@ -188,7 +194,7 @@ fun SettingsScreen(
     val pickLibrary = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::addLibrary)
     }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     var confirmDeleteAll by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val version = remember {
@@ -219,22 +225,7 @@ fun SettingsScreen(
             ),
         ) {
             group("appearance", R.string.settings_appearance) {
-                ChoiceRow(
-                    title = stringResource(R.string.theme),
-                    icon = R.drawable.ic_dark_mode,
-                    value = settings.themeMode,
-                    options = ThemeMode.entries,
-                    label = {
-                        stringResource(
-                            when (it) {
-                                ThemeMode.System -> R.string.theme_system
-                                ThemeMode.Light -> R.string.theme_light
-                                ThemeMode.Dark -> R.string.theme_dark
-                            },
-                        )
-                    },
-                    onSelect = { viewModel.setThemeMode(it) },
-                )
+                ThemeRow(settings.themeMode) { viewModel.setThemeMode(it) }
                 val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                 SwitchRow(stringResource(R.string.dynamic_color), R.drawable.ic_palette, settings.dynamicColor && supported, { viewModel.setDynamicColor(it) }, enabled = supported)
             }
@@ -292,9 +283,12 @@ fun SettingsScreen(
                 }
             }
 
-            group("chats", R.string.settings_chats) {
+            group("chats", R.string.settings_your_data) {
                 SettingRow(stringResource(R.string.memory), R.drawable.ic_bookmark_add, onClick = onOpenMemory)
                 SettingRow(stringResource(R.string.files), R.drawable.ic_folder_open, onClick = onOpenFiles)
+            }
+
+            group("delete", null) {
                 SettingRow(
                     stringResource(R.string.delete_all_chats),
                     R.drawable.ic_delete_forever,
@@ -399,8 +393,7 @@ private fun SettingsGroupScope.LibraryRow(file: ZimEntity, onOpen: () -> Unit, o
 }
 
 /**
- * The phone's own Settings top bar: a round back button and a large title on the left that
- * shrinks into the bar as the page scrolls.
+ * A 64dp top bar: a plain back button and the page's title in the middle, on the page's tint.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -411,14 +404,10 @@ internal fun SettingsTopBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val page = settingsPageColor()
-    LargeTopAppBar(
-        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    CenterAlignedTopAppBar(
+        title = { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = {
-            FilledTonalIconButton(
-                onClick = onBack,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = settingsCardColor()),
-                modifier = Modifier.padding(start = 8.dp, end = 8.dp),
-            ) {
+            IconButton(onClick = onBack) {
                 Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
             }
         },
@@ -444,5 +433,35 @@ internal fun LazyListScope.section(title: Int) {
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(top = 24.dp, bottom = 12.dp),
         )
+    }
+}
+
+/** Theme: the row's title, then System, Light and Dark as three equal buttons. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+internal fun SettingsGroupScope.ThemeRow(mode: ThemeMode, onSelect: (ThemeMode) -> Unit) = row { shapes ->
+    Surface(color = settingsCardColor(), shape = shapes.shape, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.theme), style = MaterialTheme.typography.bodyLarge)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                ThemeMode.entries.forEachIndexed { i, option ->
+                    SegmentedButton(
+                        selected = option == mode,
+                        onClick = { onSelect(option) },
+                        shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            stringResource(
+                                when (option) {
+                                    ThemeMode.System -> R.string.theme_system
+                                    ThemeMode.Light -> R.string.theme_light
+                                    ThemeMode.Dark -> R.string.theme_dark
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
+        }
     }
 }

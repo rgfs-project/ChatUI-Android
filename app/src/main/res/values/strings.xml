@@ -259,4 +259,11 @@
     <string name="mute">Mute</string>
     <string name="unmute">Unmute</string>
     <string name="end_voice">End voice mode</string>
+    <string name="recent">Recent</string>
+    <string name="no_chats">No chats yet</string>
+    <string name="no_pinned">Pin a chat to keep it here</string>
+    <string name="no_folders">No folders yet</string>
+    <string name="settings_your_data">Your data</string>
+    <string name="tag_online">Online</string>
+    <string name="more_models">More models</string>
 </resources>
